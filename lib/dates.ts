@@ -12,6 +12,14 @@ export function addDays(stamp: string, delta: number): string {
   return todayStamp(date);
 }
 
+export function addMonths(stamp: string, count: number): string {
+  const [year, month, day] = stamp.split("-").map(Number);
+  const date = new Date(year, month - 1 + count, 1);
+  const last = new Date(date.getFullYear(), date.getMonth() + 1, 0).getDate();
+  date.setDate(Math.min(day, last));
+  return todayStamp(date);
+}
+
 export function diffDays(later: string, earlier: string): number {
   const [ay, am, ad] = later.split("-").map(Number);
   const [by, bm, bd] = earlier.split("-").map(Number);

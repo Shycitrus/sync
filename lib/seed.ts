@@ -1,6 +1,16 @@
 import { addDays } from "@/lib/dates";
 import type { Graduate, Sale, SaleItem, Seller, State } from "@/lib/types";
 
+function withFile(person: Omit<Graduate, "fileName">): Graduate {
+  const slug = person.name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z]+/g, "-")
+    .replace(/^-|-$/g, "");
+  return { ...person, fileName: `${slug}.zip` };
+}
+
 function item(
   saleId: string,
   partial: Omit<SaleItem, "id" | "tracking" | "returnNote"> &
@@ -23,7 +33,7 @@ export function createSeed(today: string): State {
     { id: "v3", name: "Helena Pires", phone: "(11) 98003-1003" },
   ];
 
-  const graduates: Graduate[] = [
+  const graduates: Graduate[] = ([
     {
       id: "g1",
       name: "Marina Duarte",
@@ -144,7 +154,7 @@ export function createSeed(today: string): State {
       notes: "Primeira visita. Quer álbum e revista.",
       nextVisit: day(0),
     },
-  ];
+  ] as Omit<Graduate, "fileName">[]).map(withFile);
 
   const sales: Sale[] = [
     {
@@ -152,7 +162,7 @@ export function createSeed(today: string): State {
       number: "CT-1041",
       sellerId: "v1",
       graduateId: "g1",
-      createdOn: day(-4),
+      createdOn: day(-110),
       deadline: day(20),
       payment: "pix",
       installments: 1,
@@ -161,6 +171,7 @@ export function createSeed(today: string): State {
       clause: "",
       signatureGraduate: "",
       signatureSeller: "",
+      digital: false,
       items: [
         item("s1", {
           kind: "album",
@@ -196,6 +207,7 @@ export function createSeed(today: string): State {
       clause: "",
       signatureGraduate: "",
       signatureSeller: "",
+      digital: true,
       items: [
         item("s2", {
           kind: "diploma",
@@ -232,6 +244,7 @@ export function createSeed(today: string): State {
       clause: "Se a Beatriz estiver de viagem, entregar na casa da mãe, na Rua Augusta, 900.",
       signatureGraduate: "",
       signatureSeller: "",
+      digital: false,
       items: [
         item("s3", {
           kind: "album_estojo",
@@ -255,10 +268,11 @@ export function createSeed(today: string): State {
       payment: "pix",
       installments: 1,
       discount: 0,
-      notes: "Venda feita agora. Os arquivos ainda vão chegar pelo Dropbox.",
+      notes: "Venda feita agora. O arquivo já entrou na produção.",
       clause: "",
       signatureGraduate: "",
       signatureSeller: "",
+      digital: false,
       items: [
         item("s4", {
           kind: "album",
@@ -266,7 +280,7 @@ export function createSeed(today: string): State {
           unitPrice: 890,
           details: "Capa com o brasão da Poli.",
           dropboxUrl: "",
-          stage: "venda",
+          stage: "producao",
           updatedOn: day(0),
         }),
         item("s4", {
@@ -275,7 +289,7 @@ export function createSeed(today: string): State {
           unitPrice: 240,
           details: "Capa com a turma no pátio.",
           dropboxUrl: "",
-          stage: "venda",
+          stage: "producao",
           updatedOn: day(0),
         }),
       ],
@@ -294,6 +308,7 @@ export function createSeed(today: string): State {
       clause: "",
       signatureGraduate: "",
       signatureSeller: "",
+      digital: false,
       items: [
         item("s5", {
           kind: "foto_tela",
@@ -311,7 +326,7 @@ export function createSeed(today: string): State {
       number: "CT-1046",
       sellerId: "v3",
       graduateId: "g6",
-      createdOn: day(-3),
+      createdOn: day(-75),
       deadline: day(18),
       payment: "cartao",
       installments: 2,
@@ -320,6 +335,7 @@ export function createSeed(today: string): State {
       clause: "",
       signatureGraduate: "",
       signatureSeller: "",
+      digital: false,
       items: [
         item("s6", {
           kind: "album",
@@ -337,7 +353,7 @@ export function createSeed(today: string): State {
           unitPrice: 180,
           details: "Fonte clássica, nome centralizado.",
           dropboxUrl: "",
-          stage: "venda",
+          stage: "producao",
           updatedOn: day(-3),
         }),
       ],

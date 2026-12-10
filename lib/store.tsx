@@ -20,7 +20,7 @@ import type {
   State,
 } from "@/lib/types";
 
-const KEY = "prumo.formaturas.v1";
+const KEY = "prumo.formaturas.v2";
 
 type Snapshot = {
   ready: boolean;
@@ -56,12 +56,16 @@ function isState(value: unknown): value is State {
   ) {
     return false;
   }
-  return candidate.sales.every(
-    (sale) =>
-      Boolean(sale) &&
-      typeof sale.number === "string" &&
-      Array.isArray(sale.items) &&
-      sale.items.every((item) => Boolean(item) && typeof item.kind === "string"),
+  return (
+    candidate.graduates.every((person) => Boolean(person) && typeof person.fileName === "string") &&
+    candidate.sales.every(
+      (sale) =>
+        Boolean(sale) &&
+        typeof sale.number === "string" &&
+        typeof sale.digital === "boolean" &&
+        Array.isArray(sale.items) &&
+        sale.items.every((item) => Boolean(item) && typeof item.kind === "string"),
+    )
   );
 }
 
@@ -160,7 +164,7 @@ export function useStore() {
     returnItem: (saleId: string, itemId: string, note: string) =>
       run((state, today) => returnItem(state, saleId, itemId, note, today)),
     cancelSale: (saleId: string) => run((state) => cancelSale(state, saleId)),
-    saveGraduate: (id: string | null, draft: GraduateDraft) =>
-      run((state) => saveGraduate(state, { id, draft })),
+    saveGraduate: (id: string | null, draft: GraduateDraft, fileName: string | null) =>
+      run((state) => saveGraduate(state, { id, draft, fileName })),
   };
 }

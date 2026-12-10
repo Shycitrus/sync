@@ -12,6 +12,7 @@ import type {
   Seller,
   State,
 } from "@/lib/types";
+import { cleanFileName } from "@/lib/files";
 import {
   cleanDropbox,
   cleanMoney,
@@ -54,14 +55,23 @@ function mapItem(sale: Sale, itemId: string, change: (item: SaleItem) => SaleIte
 
 export function saveGraduate(
   state: State,
-  input: { id: string | null; draft: GraduateDraft },
+  input: { id: string | null; draft: GraduateDraft; fileName: string | null },
 ): Outcome<{ id: string }> {
   const parsed = parseGraduate(input.draft);
   if (!parsed.ok) return fail(state, parsed.message);
   if (input.id) {
     const current = state.graduates.find((item) => item.id === input.id);
     if (!current) return fail(state, "Formando não encontrado.");
-    const next: Graduate = { ...parsed.value, id: current.id };
+    let fileName = current.fileName;
+    if (input.fileName) {
+      const cleaned = cleanFileName(input.fileName);
+      if (!cleaned) return fail(state, "O nome do arquivo não está válido.");
+      fileName = cleaned;
+    }
+    if (!fileName) {
+      return fail(state, "Envie um arquivo para concluir o cadastro. Um arquivo basta.");
+    }
+    const next: Graduate = { ...parsed.value, id: current.id, fileName };
     return {
       state: {
         ...state,
@@ -70,8 +80,12 @@ export function saveGraduate(
       result: { ok: true, message: `${next.name} atualizado.`, data: { id: next.id } },
     };
   }
+  const named = input.fileName ? cleanFileName(input.fileName) : null;
+  if (!named) {
+    return fail(state, "Envie um arquivo para concluir o cadastro. Um arquivo basta.");
+  }
   const taken = takeId(state, "g");
-  const created: Graduate = { ...parsed.value, id: taken.id };
+  const created: Graduate = { ...parsed.value, id: taken.id, fileName: named };
   return {
     state: { ...taken.state, graduates: [created, ...taken.state.graduates] },
     result: { ok: true, message: `${created.name} entrou na carteira.`, data: { id: created.id } },
@@ -82,7 +96,7 @@ export function placeSale(
   state: State,
   input: PlaceSaleInput,
   today: string,
-): Outcome<{ saleId: string }> {
+): Outcome<{ saleId: string; graduateId: string }> {
   let current = state;
   let seller: Seller | null = null;
   if (input.newSeller) {
@@ -102,11 +116,20 @@ export function placeSale(
     if (!parsed.ok) return fail(state, parsed.message);
     const taken = takeId(current, "g");
     current = taken.state;
-    graduate = { id: taken.id, ...parsed.value };
+    graduate = { id: taken.id, ...parsed.value, fileName: "" };
   } else {
     graduate = findGraduate(current, input.graduateId);
     if (!graduate) return fail(state, "Escolha o formando da visita.");
   }
+  const incoming = input.fileName.trim() ? cleanFileName(input.fileName) : null;
+  if (input.fileName.trim() && !incoming) {
+    return fail(state, "O nome do arquivo não está válido.");
+  }
+  const fileName = incoming || graduate.fileName;
+  if (!fileName) {
+    return fail(state, "Envie um arquivo para concluir o cadastro. Um arquivo basta.");
+  }
+  graduate = { ...graduate, fileName };
 
   const deadline = cleanDate(input.deadline);
   if (!deadline) return fail(state, "Informe o prazo combinado.");
@@ -147,7 +170,7 @@ export function placeSale(
       unitPrice,
       details: cleanText(raw.details, 280),
       dropboxUrl: link.url,
-      stage: "venda",
+      stage: "producao",
       tracking: "",
       returnNote: "",
       updatedOn: today,
@@ -174,13 +197,14 @@ export function placeSale(
     clause: "",
     signatureGraduate: "",
     signatureSeller: "",
+    digital: input.digital,
     items: items.map((item) => ({ ...item, id: `${saleIdTaken.id}-${item.kind}` })),
   };
 
   const sellers = input.newSeller ? [seller, ...saleIdTaken.state.sellers] : saleIdTaken.state.sellers;
   const graduates = input.newGraduate
     ? [graduate, ...saleIdTaken.state.graduates]
-    : saleIdTaken.state.graduates;
+    : saleIdTaken.state.graduates.map((item) => (item.id === graduate.id ? graduate : item));
 
   return {
     state: {
@@ -191,8 +215,8 @@ export function placeSale(
     },
     result: {
       ok: true,
-      message: `Contrato ${number} gerado para ${graduate.name}.`,
-      data: { saleId: sale.id },
+      message: `Contrato ${number} gerado para ${graduate.name}. O arquivo foi para a produção.`,
+      data: { saleId: sale.id, graduateId: graduate.id },
     },
   };
 }
@@ -305,11 +329,8 @@ export function advanceItem(
   const label = PRODUCTS[item.kind].label;
   const next = nextStage(item.stage);
   if (!next) return fail(state, `${label} já foi entregue.`);
-  if (next === "producao" && !item.dropboxUrl) {
-    return fail(
-      state,
-      `Cole o link do Dropbox do ${label.toLowerCase()} antes de enviar para produção. Sem o arquivo não há o que produzir.`,
-    );
+  if (next === "producao" && !graduate?.fileName) {
+    return fail(state, "Envie o arquivo do aluno no cadastro antes de seguir para a produção.");
   }
   const code = cleanTracking(tracking || item.tracking);
   if (code === null) return fail(state, "O rastreio usa letras e números, sem espaço.");

@@ -5,6 +5,7 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { PageHeader, Pending } from "@/components/bits";
 import { GraduateFields, emptyGraduate, graduateToDraft } from "@/components/graduate-fields";
+import { StudentFileField } from "@/components/student-file";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import {
@@ -22,6 +23,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { PRODUCTS } from "@/lib/catalog";
+import { saveStudentFile } from "@/lib/files";
 import { formatDay } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import type { Graduate, GraduateDraft } from "@/lib/types";
@@ -58,7 +60,7 @@ export function GraduatesPage() {
       <Input
         value={query}
         onChange={(event) => setQuery(event.target.value)}
-        placeholder="Buscar por nome, curso ou instituição"
+        placeholder="Buscar por nome, curso ou escola"
         aria-label="Buscar formandos"
         className="h-10 max-w-md bg-card"
       />
@@ -87,7 +89,9 @@ export function GraduatesPage() {
                     {graduate.nextVisit ? ` · visita ${formatDay(graduate.nextVisit)}` : ""}
                   </span>
                   <span className="mt-3 block text-sm">
-                    {sales.length === 0 ? "Sem contrato ainda" : `${sales.length} contrato${sales.length > 1 ? "s" : ""}`}
+                    {graduate.fileName || "Sem arquivo"}
+                    {" · "}
+                    {sales.length === 0 ? "sem contrato" : `${sales.length} contrato${sales.length > 1 ? "s" : ""}`}
                   </span>
                 </button>
               </li>
@@ -101,15 +105,28 @@ export function GraduatesPage() {
           <DialogContent className="max-h-[85vh] overflow-y-auto sm:max-w-lg">
             <DialogHeader>
               <DialogTitle>Novo formando</DialogTitle>
-              <DialogDescription>O cadastro fica neste navegador, junto com a operação.</DialogDescription>
+              <DialogDescription>
+                Um arquivo basta para concluir. Ele fica neste navegador e segue para a produção.
+              </DialogDescription>
             </DialogHeader>
             <GraduateForm
               initial={emptyGraduate()}
+              requireFile
               submitLabel="Cadastrar"
-              onSubmit={(draft) => {
-                const result = saveGraduate(null, draft);
+              onSubmit={async (draft, file) => {
+                if (!file) {
+                  toast.error("Envie um arquivo para concluir o cadastro. Um arquivo basta.");
+                  return;
+                }
+                const result = saveGraduate(null, draft, file.name);
                 if (!result.ok) {
                   toast.error(result.message);
+                  return;
+                }
+                try {
+                  await saveStudentFile(result.data.id, file);
+                } catch {
+                  toast.error("A ficha entrou, mas o arquivo não ficou salvo. Envie de novo.");
                   return;
                 }
                 toast.success(result.message);
@@ -134,11 +151,23 @@ export function GraduatesPage() {
               <GraduateForm
                 key={selected.id}
                 initial={graduateToDraft(selected)}
+                existingFile={selected.fileName}
                 submitLabel="Salvar ficha"
-                onSubmit={(draft) => {
-                  const result = saveGraduate(selected.id, draft);
-                  if (!result.ok) toast.error(result.message);
-                  else toast.success(result.message);
+                onSubmit={async (draft, file) => {
+                  const result = saveGraduate(selected.id, draft, file ? file.name : null);
+                  if (!result.ok) {
+                    toast.error(result.message);
+                    return;
+                  }
+                  if (file) {
+                    try {
+                      await saveStudentFile(selected.id, file);
+                    } catch {
+                      toast.error("A ficha foi salva, mas o arquivo novo não ficou neste navegador.");
+                      return;
+                    }
+                  }
+                  toast.success(result.message);
                 }}
               />
               <div>
@@ -183,23 +212,40 @@ function GraduateSales({ graduate }: { graduate: Graduate }) {
 
 function GraduateForm({
   initial,
+  existingFile,
+  requireFile = false,
   submitLabel,
   onSubmit,
 }: {
   initial: GraduateDraft;
+  existingFile?: string;
+  requireFile?: boolean;
   submitLabel: string;
-  onSubmit: (draft: GraduateDraft) => void;
+  onSubmit: (draft: GraduateDraft, file: File | null) => void;
 }) {
   const [draft, setDraft] = useState(initial);
+  const [file, setFile] = useState<File | null>(null);
+  const [error, setError] = useState("");
   return (
     <form
       className="space-y-4"
       onSubmit={(event) => {
         event.preventDefault();
-        onSubmit(draft);
+        if (requireFile && !file && !existingFile) {
+          setError("Envie um arquivo para concluir o cadastro. Um arquivo basta.");
+          return;
+        }
+        setError("");
+        onSubmit(draft, file);
       }}
     >
       <GraduateFields value={draft} onChange={setDraft} />
+      <StudentFileField existingName={existingFile} file={file} onFile={setFile} onReject={setError} />
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
       <Button type="submit" className="h-10 px-3">
         {submitLabel}
       </Button>

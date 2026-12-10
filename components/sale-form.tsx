@@ -7,11 +7,14 @@ import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { Field, Money, PageHeader, Pending } from "@/components/bits";
 import { GraduateFields, emptyGraduate } from "@/components/graduate-fields";
+import { StudentFileField } from "@/components/student-file";
 import { Button } from "@/components/ui/button";
+import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { PAYMENTS, PRODUCT_ORDER, PRODUCTS } from "@/lib/catalog";
 import { addDays, todayStamp } from "@/lib/dates";
+import { saveStudentFile } from "@/lib/files";
 import { moneyInput, parseDecimal } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import type { GraduateDraft, ItemKind, Payment, PlaceSaleInput, State } from "@/lib/types";
@@ -30,7 +33,6 @@ type ItemDraft = {
   qty: string;
   price: string;
   details: string;
-  dropboxUrl: string;
 };
 
 function blankItems(): Record<ItemKind, ItemDraft> {
@@ -42,7 +44,6 @@ function blankItems(): Record<ItemKind, ItemDraft> {
         qty: "1",
         price: moneyInput(PRODUCTS[kind].price),
         details: "",
-        dropboxUrl: "",
       },
     ]),
   ) as Record<ItemKind, ItemDraft>;
@@ -63,7 +64,11 @@ function SaleEditor({
 }: {
   state: State;
   preset: string;
-  placeSale: (input: PlaceSaleInput) => { ok: boolean; message: string; data?: { saleId: string } };
+  placeSale: (input: PlaceSaleInput) => {
+    ok: boolean;
+    message: string;
+    data?: { saleId: string; graduateId: string };
+  };
 }) {
   const router = useRouter();
   const linked = state.graduates.some((graduate) => graduate.id === preset);
@@ -80,6 +85,8 @@ function SaleEditor({
   const [installments, setInstallments] = useState("1");
   const [discount, setDiscount] = useState("");
   const [notes, setNotes] = useState("");
+  const [file, setFile] = useState<File | null>(null);
+  const [digital, setDigital] = useState(false);
   const [error, setError] = useState("");
 
   function updateItem(kind: ItemKind, patch: Partial<ItemDraft>) {
@@ -95,8 +102,14 @@ function SaleEditor({
   }
   const discountValue = discount.trim() ? parseDecimal(discount) ?? 0 : 0;
 
-  function submit(event: React.FormEvent) {
+  async function submit(event: React.FormEvent) {
     event.preventDefault();
+    const listed = state.graduates.find((person) => person.id === graduateId);
+    const needsFile = graduateMode === "novo" || !listed?.fileName;
+    if (needsFile && !file) {
+      setError("Envie um arquivo para concluir o cadastro. Um arquivo basta.");
+      return;
+    }
     const payloadItems = [];
     for (const kind of PRODUCT_ORDER) {
       const draft = items[kind];
@@ -112,7 +125,7 @@ function SaleEditor({
         qty,
         unitPrice,
         details: draft.details,
-        dropboxUrl: draft.dropboxUrl,
+        dropboxUrl: "",
       });
     }
     const discountNumber = discount.trim() ? parseDecimal(discount) : 0;
@@ -130,11 +143,20 @@ function SaleEditor({
       installments: Number(installments),
       discount: discountNumber,
       notes,
+      fileName: file?.name ?? "",
+      digital,
       items: payloadItems,
     });
     if (!result.ok) {
       setError(result.message);
       return;
+    }
+    if (file && result.data?.graduateId) {
+      try {
+        await saveStudentFile(result.data.graduateId, file);
+      } catch {
+        toast.error("A venda entrou, mas o arquivo não ficou salvo neste navegador. Envie de novo na ficha do formando.");
+      }
     }
     toast.success(result.message);
     router.push(`/vendas/${result.data?.saleId ?? ""}`);
@@ -145,7 +167,7 @@ function SaleEditor({
       <PageHeader
         eyebrow="Na casa do formando"
         title="Nova venda"
-        description="Escolha quem está na visita, o formando e os itens. O contrato abre em seguida, preenchido, para completar e assinar. Cada item entra na etapa Venda."
+        description="Escolha quem está na visita, o formando e os itens. Um arquivo no cadastro basta para seguir, e os itens entram direto na produção."
       />
 
       <section className="space-y-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
@@ -200,13 +222,23 @@ function SaleEditor({
         ) : (
           <GraduateFields value={graduate} onChange={setGraduate} />
         )}
+        <StudentFileField
+          existingName={
+            graduateMode === "lista"
+              ? state.graduates.find((person) => person.id === graduateId)?.fileName
+              : undefined
+          }
+          file={file}
+          onFile={setFile}
+          onReject={setError}
+        />
       </section>
 
       <section className="space-y-3">
         <div>
           <h2 className="text-sm font-medium">Itens da formatura</h2>
           <p className="mt-1 text-sm text-muted-foreground">
-            O preço de tabela pode mudar na hora. O link do Dropbox pode entrar agora ou no contrato, antes da produção.
+            O preço de tabela pode mudar na hora. O arquivo do cadastro segue com todos os itens para a produção.
           </p>
         </div>
         <div className="grid gap-3">
@@ -269,22 +301,25 @@ function SaleEditor({
                         />
                       </Field>
                     </div>
-                    <div className="sm:col-span-2">
-                      <Field label="Link do Dropbox" hint="Pasta ou arquivo, compartilhado com qualquer pessoa">
-                        <Input
-                          value={draft.dropboxUrl}
-                          onChange={(event) => updateItem(kind, { dropboxUrl: event.target.value })}
-                          className="h-10"
-                          placeholder="https://www.dropbox.com/..."
-                        />
-                      </Field>
-                    </div>
                   </div>
                 ) : null}
               </article>
             );
           })}
         </div>
+        <label className="flex items-start gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+          <Checkbox
+            className="mt-0.5"
+            checked={digital}
+            onCheckedChange={(value) => setDigital(value === true)}
+          />
+          <span>
+            <span className="block font-medium">Arquivo digital</span>
+            <span className="block text-sm text-muted-foreground">
+              Só uma marcação. Não pede outro arquivo e não entra na fila como item.
+            </span>
+          </span>
+        </label>
       </section>
 
       <section className="grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:grid-cols-2">

@@ -1,0 +1,70 @@
+const DB_NAME = "prumo.formaturas.files";
+const STORE = "students";
+
+type RecordedFile = {
+  name: string;
+  type: string;
+  blob: Blob;
+};
+
+function openDb(): Promise<IDBDatabase> {
+  return new Promise((resolve, reject) => {
+    const request = indexedDB.open(DB_NAME, 1);
+    request.onupgradeneeded = () => {
+      if (!request.result.objectStoreNames.contains(STORE)) {
+        request.result.createObjectStore(STORE);
+      }
+    };
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error);
+  });
+}
+
+export function cleanFileName(value: string): string | null {
+  const base = value.split(/[/\\]/).pop()?.trim() ?? "";
+  if (!base || base.length > 120 || base === "." || base === "..") return null;
+  return base;
+}
+
+export async function saveStudentFile(id: string, file: File): Promise<void> {
+  const db = await openDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, "readwrite");
+      const recorded: RecordedFile = { name: file.name, type: file.type, blob: file };
+      tx.objectStore(STORE).put(recorded, id);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function loadStudentFile(id: string): Promise<RecordedFile | null> {
+  const db = await openDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(STORE, "readonly");
+      const request = tx.objectStore(STORE).get(id);
+      request.onsuccess = () => resolve((request.result as RecordedFile | undefined) ?? null);
+      request.onerror = () => reject(request.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function downloadStudentFile(id: string, fallbackName: string): Promise<"saved" | "example" | "missing"> {
+  const recorded = await loadStudentFile(id);
+  if (!recorded) return fallbackName ? "example" : "missing";
+  const url = URL.createObjectURL(recorded.blob);
+  const anchor = document.createElement("a");
+  anchor.href = url;
+  anchor.download = recorded.name || fallbackName || "arquivo";
+  document.body.append(anchor);
+  anchor.click();
+  anchor.remove();
+  URL.revokeObjectURL(url);
+  return "saved";
+}

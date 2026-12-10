@@ -13,6 +13,16 @@ export function roundMoney(value: number): number {
   return Math.round((value + Number.EPSILON) * 100) / 100;
 }
 
+export function formatMonth(stamp: string): string {
+  const match = /^(\d{4})-(\d{2})/.exec(stamp);
+  if (!match) return "—";
+  const text = new Date(Number(match[1]), Number(match[2]) - 1, 1).toLocaleDateString("pt-BR", {
+    month: "long",
+    year: "numeric",
+  });
+  return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
 export function formatDay(stamp: string): string {
   const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(stamp);
   if (!match) return "—";

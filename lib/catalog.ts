@@ -114,7 +114,7 @@ export const PAYMENTS: Record<Payment, string> = {
 
 export const CLAUSES = [
   "O objeto deste contrato são os itens da tabela, feitos para a formatura do contratante.",
-  "As fotos e as artes chegam por um link do Dropbox compartilhado com qualquer pessoa. O item só entra em produção com esse arquivo. O ZIP da ordem de serviço reúne este contrato e os arquivos de cada item.",
+  "O vendedor envia um arquivo no cadastro do aluno. Um arquivo basta para seguir, e ele vai para a produção junto com os itens.",
   "Depois da produção, o item passa por conferência. Se algo for recusado, volta para produção e não segue para envio.",
   "O envio acontece depois da conferência, até a data combinada, para o endereço da visita ou outro que o contratante informar.",
 ];

@@ -309,7 +309,10 @@ function ContractEditor({ state, sale }: { state: State; sale: Sale }) {
         <section className="mt-6 space-y-4">
           <h3 className="text-sm font-medium">Itens</h3>
           <p className="no-print text-sm text-muted-foreground">
-            No Dropbox, use Compartilhar e deixe o link para qualquer pessoa. Pasta vira um zip dentro deste ZIP. Arquivo entra com o nome original. Os dois seguem com esta ordem de serviço.
+            Arquivo do cadastro: {graduate?.fileName || "ainda não enviado"}.
+            {sale.digital ? " Arquivo digital marcado nesta venda." : " Sem arquivo digital."}
+            {" "}
+            O link do Dropbox continua opcional e entra no ZIP quando estiver preenchido.
           </p>
           {sale.items.map((item) => {
             const row = itemDraft(item.id);
@@ -429,9 +432,9 @@ function ContractEditor({ state, sale }: { state: State; sale: Sale }) {
                     </Field>
                   </div>
                 ) : null}
-                {!row.dropboxUrl && item.stage === "venda" ? (
+                {!graduate?.fileName && item.stage === "venda" ? (
                   <p className="no-print mt-2 text-xs text-muted-foreground">
-                    Sem o link, este item permanece na venda. A produção só começa com o arquivo.
+                    A produção espera o arquivo do cadastro do aluno.
                   </p>
                 ) : null}
               </div>

@@ -29,6 +29,7 @@ export type Graduate = {
   state: string;
   notes: string;
   nextVisit: string;
+  fileName: string;
 };
 
 export type GraduateDraft = {
@@ -73,6 +74,7 @@ export type Sale = {
   clause: string;
   signatureGraduate: string;
   signatureSeller: string;
+  digital: boolean;
   items: SaleItem[];
 };
 
@@ -100,6 +102,8 @@ export type PlaceSaleInput = {
   installments: number;
   discount: number;
   notes: string;
+  fileName: string;
+  digital: boolean;
   items: {
     kind: ItemKind;
     qty: number;

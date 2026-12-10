@@ -28,7 +28,7 @@ export function SalesPage() {
       <PageHeader
         eyebrow="Contratos"
         title="Ordens de serviço"
-        description="Cada venda gera um contrato preenchível. Ele segue com os arquivos do Dropbox quando a produção baixa o ZIP."
+        description="Cada venda gera um contrato preenchível. O arquivo do cadastro segue para a produção."
         actions={
           <Link href="/vender" className={buttonVariants({ className: "h-10 px-3" })}>
             Nova venda

@@ -13,7 +13,7 @@ import { buttonVariants } from "@/components/ui/button";
 
 const FLOW: { stage: Stage; text: string }[] = [
   { stage: "venda", text: "Na casa do formando, o vendedor fecha os itens e o contrato nasce preenchido." },
-  { stage: "producao", text: "Com o link do Dropbox, o item entra em produção. O ZIP leva o contrato e os arquivos." },
+  { stage: "producao", text: "O arquivo do cadastro já entra na produção, junto com álbum, revista, diploma e os demais itens." },
   { stage: "conferencia", text: "Alguém confere o material. Se falhar, volta para produção com o motivo." },
   { stage: "envio", text: "O item conferido sai para o formando, com rastreio." },
 ];
@@ -34,7 +34,7 @@ export function HomePage() {
       <PageHeader
         eyebrow={`${greeting()} · ${formatLong(today)}`}
         title="A visita vira contrato e ordem de serviço"
-        description="O vendedor registra a venda na casa do formando. O Prumo preenche o contrato, junta os arquivos do Dropbox num ZIP e acompanha cada item até o envio."
+        description="O vendedor registra a venda na casa do formando, com um arquivo no cadastro. O Prumo preenche o contrato e acompanha cada item até o envio."
         actions={
           <Link href="/vender" className={buttonVariants({ className: "h-10 px-3" })}>
             Registrar venda
@@ -144,7 +144,7 @@ export function HomePage() {
       </section>
 
       <p className="text-xs text-muted-foreground">
-        Formandos e vendas de exemplo ficam só neste navegador. Um link compartilhado do Dropbox, de pasta ou de arquivo, passa a entrar no ZIP da ordem de serviço.
+        Formandos e vendas de exemplo ficam só neste navegador. O arquivo enviado no cadastro fica neste aparelho e aparece na produção.
       </p>
     </div>
   );

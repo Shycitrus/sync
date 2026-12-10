@@ -21,7 +21,7 @@ export const metadata: Metadata = {
     template: "%s · Prumo",
   },
   description:
-    "Venda de formatura na casa do formando: contrato, ordem de serviço, arquivos do Dropbox e a fila até o envio.",
+    "Venda de formatura na casa do formando: contrato, ordem de serviço, arquivo do aluno e a fila até o envio.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
