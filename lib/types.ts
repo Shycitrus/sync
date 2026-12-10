@@ -1,0 +1,129 @@
+export type ItemKind =
+  | "album"
+  | "diploma"
+  | "foto_tela"
+  | "revista"
+  | "album_estojo";
+
+export type Stage = "venda" | "producao" | "conferencia" | "envio" | "entregue";
+
+export type Payment = "pix" | "dinheiro" | "cartao" | "boleto";
+
+export type Seller = {
+  id: string;
+  name: string;
+  phone: string;
+};
+
+export type Graduate = {
+  id: string;
+  name: string;
+  phone: string;
+  email: string;
+  course: string;
+  institution: string;
+  className: string;
+  ceremonyOn: string;
+  address: string;
+  city: string;
+  state: string;
+  notes: string;
+  nextVisit: string;
+};
+
+export type GraduateDraft = {
+  name: string;
+  phone: string;
+  email: string;
+  course: string;
+  institution: string;
+  className: string;
+  ceremonyOn: string;
+  address: string;
+  city: string;
+  state: string;
+  notes: string;
+  nextVisit: string;
+};
+
+export type SaleItem = {
+  id: string;
+  kind: ItemKind;
+  qty: number;
+  unitPrice: number;
+  details: string;
+  dropboxUrl: string;
+  stage: Stage;
+  tracking: string;
+  returnNote: string;
+  updatedOn: string;
+};
+
+export type Sale = {
+  id: string;
+  number: string;
+  sellerId: string;
+  graduateId: string;
+  createdOn: string;
+  deadline: string;
+  payment: Payment;
+  installments: number;
+  discount: number;
+  notes: string;
+  clause: string;
+  signatureGraduate: string;
+  signatureSeller: string;
+  items: SaleItem[];
+};
+
+export type State = {
+  seq: number;
+  saleSeq: number;
+  sellers: Seller[];
+  graduates: Graduate[];
+  sales: Sale[];
+};
+
+export type Result<T extends object = Record<string, never>> =
+  | { ok: true; message: string; data: T }
+  | { ok: false; message: string };
+
+export type Focus = { type: "graduate"; id: string } | null;
+
+export type PlaceSaleInput = {
+  sellerId: string;
+  newSeller: { name: string; phone: string } | null;
+  graduateId: string;
+  newGraduate: GraduateDraft | null;
+  deadline: string;
+  payment: Payment;
+  installments: number;
+  discount: number;
+  notes: string;
+  items: {
+    kind: ItemKind;
+    qty: number;
+    unitPrice: number;
+    details: string;
+    dropboxUrl: string;
+  }[];
+};
+
+export type ContractPatch = {
+  deadline: string;
+  payment: Payment;
+  installments: number;
+  discount: number;
+  notes: string;
+  clause: string;
+  signatureGraduate: string;
+  signatureSeller: string;
+  items: {
+    id: string;
+    qty: number;
+    unitPrice: number;
+    details: string;
+    dropboxUrl: string;
+    tracking: string;
+  }[];
+};

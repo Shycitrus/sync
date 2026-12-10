@@ -1,0 +1,290 @@
+"use client";
+
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useMemo, useState, type ReactNode } from "react";
+import {
+  FileTextIcon,
+  LayoutDashboardIcon,
+  MenuIcon,
+  PenLineIcon,
+  RotateCcwIcon,
+  SearchIcon,
+  UsersIcon,
+  WorkflowIcon,
+  XIcon,
+} from "lucide-react";
+import { toast } from "sonner";
+import { STUDIO } from "@/lib/catalog";
+import { findGraduate } from "@/lib/lookup";
+import { useStore } from "@/lib/store";
+import type { Focus } from "@/lib/types";
+import { cn } from "@/lib/utils";
+import { Button } from "@/components/ui/button";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogFooter,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
+import { Input } from "@/components/ui/input";
+import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
+
+const NAV = [
+  { href: "/", label: "Início", icon: LayoutDashboardIcon },
+  { href: "/vender", label: "Vender", icon: PenLineIcon },
+  { href: "/vendas", label: "Contratos", icon: FileTextIcon, badge: "venda" as const },
+  { href: "/producao", label: "Produção", icon: WorkflowIcon, badge: "fila" as const },
+  { href: "/formandos", label: "Formandos", icon: UsersIcon },
+];
+
+function Mark({ className }: { className?: string }) {
+  return (
+    <svg viewBox="0 0 24 24" className={className} aria-hidden>
+      <path d="M12 2.5v7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
+      <path d="M12 10.2 18.2 21H5.8L12 10.2Z" fill="currentColor" />
+    </svg>
+  );
+}
+
+function SideNav({
+  pathname,
+  badges,
+  onNavigate,
+}: {
+  pathname: string;
+  badges: { venda: number; fila: number };
+  onNavigate?: () => void;
+}) {
+  return (
+    <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-4">
+      <ul className="space-y-0.5">
+        {NAV.map((item) => {
+          const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+          const Icon = item.icon;
+          const count = item.badge ? badges[item.badge] : 0;
+          return (
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                onClick={onNavigate}
+                className={cn(
+                  "flex items-center gap-2 rounded-lg px-2 py-2 text-sm",
+                  active
+                    ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                    : "text-sidebar-foreground/80 hover:bg-sidebar-accent/70",
+                )}
+              >
+                <Icon className="size-4" />
+                <span className="flex-1">{item.label}</span>
+                {count > 0 ? (
+                  <span className="rounded-full bg-sidebar-primary px-1.5 text-[11px] font-medium text-sidebar-primary-foreground">
+                    {count}
+                  </span>
+                ) : null}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-6 px-2 text-xs leading-relaxed text-sidebar-foreground/50">
+        Venda, produção, conferência e envio. O contrato vai junto com o arquivo.
+      </p>
+    </nav>
+  );
+}
+
+function Brand() {
+  return (
+    <Link href="/" className="flex items-center gap-2.5 px-4 pt-4 pb-2">
+      <span className="flex size-9 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+        <Mark className="size-5" />
+      </span>
+      <span>
+        <span className="block text-base leading-none font-semibold tracking-tight">Prumo</span>
+        <span className="mt-1 block text-xs text-sidebar-foreground/60">formaturas</span>
+      </span>
+    </Link>
+  );
+}
+
+function StoreFoot({ onReset }: { onReset: () => void }) {
+  return (
+    <div className="border-t border-sidebar-border p-3">
+      <p className="px-1 text-sm font-medium">{STUDIO.trade}</p>
+      <p className="px-1 text-xs text-sidebar-foreground/55">
+        {STUDIO.city}/{STUDIO.state} · dados de exemplo neste navegador
+      </p>
+      <button
+        type="button"
+        onClick={onReset}
+        className="mt-2 flex w-full items-center gap-2 rounded-lg px-1 py-1.5 text-left text-xs text-sidebar-foreground/75 hover:bg-sidebar-accent"
+      >
+        <RotateCcwIcon className="size-3.5" />
+        Restaurar dados de exemplo
+      </button>
+    </div>
+  );
+}
+
+export function Shell({ children }: { children: ReactNode }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const { state, notice, dismissNotice, setFocus, reset } = useStore();
+  const [menu, setMenu] = useState(false);
+  const [query, setQuery] = useState("");
+  const [confirmReset, setConfirmReset] = useState(false);
+
+  const badges = useMemo(() => {
+    const items = state?.sales.flatMap((sale) => sale.items) ?? [];
+    return {
+      venda: items.filter((item) => item.stage === "venda").length,
+      fila: items.filter((item) => item.stage === "producao" || item.stage === "conferencia" || item.stage === "envio").length,
+    };
+  }, [state]);
+
+  const hits = useMemo(() => {
+    if (!state) return [];
+    const term = query.trim().toLocaleLowerCase("pt-BR");
+    if (term.length < 2) return [];
+    const found: { key: string; title: string; meta: string; href: string; focus: Focus }[] = [];
+    for (const graduate of state.graduates) {
+      const hay = `${graduate.name} ${graduate.course} ${graduate.institution} ${graduate.className}`.toLocaleLowerCase("pt-BR");
+      if (!hay.includes(term)) continue;
+      found.push({
+        key: graduate.id,
+        title: graduate.name,
+        meta: `${graduate.course} · ${graduate.institution}`,
+        href: "/formandos",
+        focus: { type: "graduate", id: graduate.id },
+      });
+    }
+    for (const sale of state.sales) {
+      const graduate = findGraduate(state, sale.graduateId);
+      const hay = `${sale.number} ${graduate?.name ?? ""}`.toLocaleLowerCase("pt-BR");
+      if (!hay.includes(term)) continue;
+      found.push({
+        key: sale.id,
+        title: `${sale.number} · ${graduate?.name ?? "Formando"}`,
+        meta: "Contrato",
+        href: `/vendas/${sale.id}`,
+        focus: null,
+      });
+    }
+    return found.slice(0, 8);
+  }, [query, state]);
+
+  function openHit(hit: (typeof hits)[number]) {
+    setFocus(hit.focus);
+    setQuery("");
+    router.push(hit.href);
+  }
+
+  return (
+    <div className="min-h-svh bg-background text-foreground">
+      <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex">
+        <Brand />
+        <SideNav pathname={pathname} badges={badges} />
+        <StoreFoot onReset={() => setConfirmReset(true)} />
+      </aside>
+
+      <Sheet open={menu} onOpenChange={setMenu}>
+        <SheetContent side="left" className="no-print w-72 bg-sidebar p-0 text-sidebar-foreground sm:max-w-xs">
+          <SheetTitle className="sr-only">Menu</SheetTitle>
+          <Brand />
+          <SideNav pathname={pathname} badges={badges} onNavigate={() => setMenu(false)} />
+          <StoreFoot
+            onReset={() => {
+              setMenu(false);
+              setConfirmReset(true);
+            }}
+          />
+        </SheetContent>
+      </Sheet>
+
+      <div className="lg:pl-60 print:pl-0">
+        <header className="no-print sticky top-0 z-20 border-b bg-background/90 backdrop-blur">
+          <div className="flex items-center gap-2 px-3 py-2.5 sm:px-5">
+            <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setMenu(true)} aria-label="Abrir menu">
+              <MenuIcon />
+            </Button>
+            <div className="relative min-w-0 flex-1">
+              <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
+              <Input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") setQuery("");
+                  if (event.key === "Enter" && hits[0]) openHit(hits[0]);
+                }}
+                placeholder="Buscar contrato, formando ou turma"
+                aria-label="Buscar contrato, formando ou turma"
+                className="bg-card pl-8"
+              />
+              {query.trim().length >= 2 ? (
+                <div className="absolute top-full right-0 left-0 z-30 mt-1 overflow-hidden rounded-lg bg-popover shadow-lg ring-1 ring-foreground/10">
+                  {hits.length === 0 ? (
+                    <p className="px-3 py-3 text-sm text-muted-foreground">Nada com “{query.trim()}”.</p>
+                  ) : (
+                    <ul>
+                      {hits.map((hit) => (
+                        <li key={hit.key}>
+                          <button
+                            type="button"
+                            className="flex w-full items-center justify-between gap-3 px-3 py-2 text-left text-sm hover:bg-muted"
+                            onClick={() => openHit(hit)}
+                          >
+                            <span className="truncate font-medium">{hit.title}</span>
+                            <span className="shrink-0 text-xs text-muted-foreground">{hit.meta}</span>
+                          </button>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              ) : null}
+            </div>
+          </div>
+          {notice ? (
+            <div className="flex items-start justify-between gap-3 border-t bg-amber-50 px-4 py-2 text-sm text-amber-950">
+              <p>{notice}</p>
+              <button type="button" aria-label="Fechar aviso" onClick={dismissNotice}>
+                <XIcon className="size-4" />
+              </button>
+            </div>
+          ) : null}
+        </header>
+        <main className="mx-auto w-full min-w-0 max-w-7xl px-4 py-6 sm:px-6">{children}</main>
+      </div>
+
+      <Dialog open={confirmReset} onOpenChange={setConfirmReset}>
+        <DialogContent className="sm:max-w-md">
+          <DialogHeader>
+            <DialogTitle>Restaurar a operação de exemplo?</DialogTitle>
+            <DialogDescription>
+              Vendas, contratos e formandos criados neste navegador somem. A carteira de exemplo volta ao ponto de partida.
+            </DialogDescription>
+          </DialogHeader>
+          <DialogFooter>
+            <Button variant="outline" onClick={() => setConfirmReset(false)}>
+              Cancelar
+            </Button>
+            <Button
+              variant="destructive"
+              onClick={() => {
+                reset();
+                setConfirmReset(false);
+                toast.success("Operação de exemplo restaurada.");
+              }}
+            >
+              <RotateCcwIcon />
+              Restaurar
+            </Button>
+          </DialogFooter>
+        </DialogContent>
+      </Dialog>
+    </div>
+  );
+}

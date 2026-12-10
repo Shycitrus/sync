@@ -1,0 +1,383 @@
+import { PRODUCTS, nextStage, osNumber } from "@/lib/catalog";
+import { findGraduate, findSale, findSeller } from "@/lib/lookup";
+import { saleLocked } from "@/lib/totals";
+import type {
+  ContractPatch,
+  Graduate,
+  GraduateDraft,
+  PlaceSaleInput,
+  Result,
+  Sale,
+  SaleItem,
+  Seller,
+  State,
+} from "@/lib/types";
+import {
+  cleanDropbox,
+  cleanMoney,
+  cleanQty,
+  cleanSignature,
+  cleanText,
+  cleanTracking,
+  parseGraduate,
+  parseKind,
+  parsePayment,
+  parseSeller,
+  cleanDate,
+} from "@/lib/validate";
+
+type Outcome<T extends object> = { state: State; result: Result<T> };
+
+function fail<T extends object>(state: State, message: string): Outcome<T> {
+  return { state, result: { ok: false, message } };
+}
+
+function takeId(state: State, prefix: string): { state: State; id: string } {
+  return {
+    state: { ...state, seq: state.seq + 1 },
+    id: `${prefix}${state.seq}`,
+  };
+}
+
+function replaceSale(state: State, sale: Sale): State {
+  return {
+    ...state,
+    sales: state.sales.map((item) => (item.id === sale.id ? sale : item)),
+  };
+}
+
+function mapItem(sale: Sale, itemId: string, change: (item: SaleItem) => SaleItem): Sale | null {
+  const current = sale.items.find((item) => item.id === itemId);
+  if (!current) return null;
+  return { ...sale, items: sale.items.map((item) => (item.id === itemId ? change(item) : item)) };
+}
+
+export function saveGraduate(
+  state: State,
+  input: { id: string | null; draft: GraduateDraft },
+): Outcome<{ id: string }> {
+  const parsed = parseGraduate(input.draft);
+  if (!parsed.ok) return fail(state, parsed.message);
+  if (input.id) {
+    const current = state.graduates.find((item) => item.id === input.id);
+    if (!current) return fail(state, "Formando não encontrado.");
+    const next: Graduate = { ...parsed.value, id: current.id };
+    return {
+      state: {
+        ...state,
+        graduates: state.graduates.map((item) => (item.id === next.id ? next : item)),
+      },
+      result: { ok: true, message: `${next.name} atualizado.`, data: { id: next.id } },
+    };
+  }
+  const taken = takeId(state, "g");
+  const created: Graduate = { ...parsed.value, id: taken.id };
+  return {
+    state: { ...taken.state, graduates: [created, ...taken.state.graduates] },
+    result: { ok: true, message: `${created.name} entrou na carteira.`, data: { id: created.id } },
+  };
+}
+
+export function placeSale(
+  state: State,
+  input: PlaceSaleInput,
+  today: string,
+): Outcome<{ saleId: string }> {
+  let current = state;
+  let seller: Seller | null = null;
+  if (input.newSeller) {
+    const parsed = parseSeller(input.newSeller);
+    if (!parsed.ok) return fail(state, parsed.message);
+    const taken = takeId(current, "v");
+    current = taken.state;
+    seller = { id: taken.id, ...parsed.value };
+  } else {
+    seller = findSeller(current, input.sellerId);
+    if (!seller) return fail(state, "Escolha quem está na visita.");
+  }
+
+  let graduate: Graduate | null = null;
+  if (input.newGraduate) {
+    const parsed = parseGraduate(input.newGraduate);
+    if (!parsed.ok) return fail(state, parsed.message);
+    const taken = takeId(current, "g");
+    current = taken.state;
+    graduate = { id: taken.id, ...parsed.value };
+  } else {
+    graduate = findGraduate(current, input.graduateId);
+    if (!graduate) return fail(state, "Escolha o formando da visita.");
+  }
+
+  const deadline = cleanDate(input.deadline);
+  if (!deadline) return fail(state, "Informe o prazo combinado.");
+  const payment = parsePayment(input.payment);
+  if (!payment) return fail(state, "Escolha a forma de pagamento.");
+  const installments =
+    payment === "pix" || payment === "dinheiro" ? 1 : input.installments;
+  if (!Number.isInteger(installments) || installments < 1 || installments > 12) {
+    return fail(state, "As parcelas vão de 1 a 12.");
+  }
+  const discount = cleanMoney(input.discount);
+  if (discount === null) return fail(state, "O desconto não está válido.");
+  if (input.items.length === 0) {
+    return fail(state, "Escolha pelo menos um item: álbum, diploma, foto-tela, revista ou álbum com estojo.");
+  }
+  if (input.items.length > PRODUCT_LIMIT) {
+    return fail(state, "Uma venda leva no máximo um de cada item.");
+  }
+
+  const seen = new Set<string>();
+  const items: SaleItem[] = [];
+  for (const raw of input.items) {
+    const kind = parseKind(raw.kind);
+    if (!kind || seen.has(kind)) {
+      return fail(state, "Cada item entra uma vez na venda. Ajuste a quantidade se precisar de mais de um.");
+    }
+    seen.add(kind);
+    const qty = cleanQty(raw.qty);
+    if (qty === null) return fail(state, `A quantidade de ${PRODUCTS[kind].label} fica entre 1 e 20.`);
+    const unitPrice = cleanMoney(raw.unitPrice);
+    if (unitPrice === null) return fail(state, `O preço de ${PRODUCTS[kind].label} não está válido.`);
+    const link = cleanDropbox(raw.dropboxUrl);
+    if (!link.ok) return fail(state, `${PRODUCTS[kind].label}: ${link.message}`);
+    items.push({
+      id: "",
+      kind,
+      qty,
+      unitPrice,
+      details: cleanText(raw.details, 280),
+      dropboxUrl: link.url,
+      stage: "venda",
+      tracking: "",
+      returnNote: "",
+      updatedOn: today,
+    });
+  }
+
+  const gross = items.reduce((sum, item) => sum + item.qty * item.unitPrice, 0);
+  if (discount > gross) return fail(state, "O desconto não pode passar do valor dos itens.");
+
+  const numbered = { ...current, saleSeq: current.saleSeq + 1 };
+  const saleIdTaken = takeId(numbered, "s");
+  const number = `CT-${current.saleSeq}`;
+  const sale: Sale = {
+    id: saleIdTaken.id,
+    number,
+    sellerId: seller.id,
+    graduateId: graduate.id,
+    createdOn: today,
+    deadline,
+    payment,
+    installments,
+    discount,
+    notes: cleanText(input.notes, 800),
+    clause: "",
+    signatureGraduate: "",
+    signatureSeller: "",
+    items: items.map((item) => ({ ...item, id: `${saleIdTaken.id}-${item.kind}` })),
+  };
+
+  const sellers = input.newSeller ? [seller, ...saleIdTaken.state.sellers] : saleIdTaken.state.sellers;
+  const graduates = input.newGraduate
+    ? [graduate, ...saleIdTaken.state.graduates]
+    : saleIdTaken.state.graduates;
+
+  return {
+    state: {
+      ...saleIdTaken.state,
+      sellers,
+      graduates,
+      sales: [sale, ...saleIdTaken.state.sales],
+    },
+    result: {
+      ok: true,
+      message: `Contrato ${number} gerado para ${graduate.name}.`,
+      data: { saleId: sale.id },
+    },
+  };
+}
+
+const PRODUCT_LIMIT = 5;
+
+export function updateContract(
+  state: State,
+  saleId: string,
+  patch: ContractPatch,
+): Outcome<{ saleId: string }> {
+  const sale = findSale(state, saleId);
+  if (!sale) return fail(state, "Contrato não encontrado.");
+  const deadline = cleanDate(patch.deadline);
+  if (!deadline) return fail(state, "O prazo não está válido.");
+  const payment = parsePayment(patch.payment);
+  if (!payment) return fail(state, "Escolha a forma de pagamento.");
+  const installments = payment === "pix" || payment === "dinheiro" ? 1 : patch.installments;
+  if (!Number.isInteger(installments) || installments < 1 || installments > 12) {
+    return fail(state, "As parcelas vão de 1 a 12.");
+  }
+  const discount = cleanMoney(patch.discount);
+  if (discount === null) return fail(state, "O desconto não está válido.");
+  const signatureGraduate = cleanSignature(patch.signatureGraduate);
+  const signatureSeller = cleanSignature(patch.signatureSeller);
+  if (signatureGraduate === null || signatureSeller === null) {
+    return fail(state, "A assinatura precisa ser feita na tela do contrato.");
+  }
+  const locked = saleLocked(sale);
+  if (
+    locked &&
+    (payment !== sale.payment || installments !== sale.installments || discount !== sale.discount)
+  ) {
+    return fail(state, "Valores e pagamento ficam travados depois que um item entra em produção.");
+  }
+  if (patch.items.length !== sale.items.length) {
+    return fail(state, "Os itens do contrato não fecham com a venda.");
+  }
+
+  const items: SaleItem[] = [];
+  const seen = new Set<string>();
+  for (const raw of patch.items) {
+    if (seen.has(raw.id)) return fail(state, "Os itens do contrato não fecham com a venda.");
+    seen.add(raw.id);
+    const current = sale.items.find((item) => item.id === raw.id);
+    if (!current) return fail(state, "Um item do contrato não foi encontrado.");
+    const link = cleanDropbox(raw.dropboxUrl);
+    if (!link.ok) return fail(state, `${PRODUCTS[current.kind].label}: ${link.message}`);
+    if (current.stage === "entregue" && link.url !== current.dropboxUrl) {
+      return fail(state, `${PRODUCTS[current.kind].label} já foi entregue. O arquivo fica como está.`);
+    }
+    if (current.stage !== "venda" && !link.url && current.dropboxUrl) {
+      return fail(state, `Não dá para tirar o arquivo de ${PRODUCTS[current.kind].label} depois da venda.`);
+    }
+    const tracking = cleanTracking(raw.tracking);
+    if (tracking === null) {
+      return fail(state, "O rastreio usa letras e números, sem espaço.");
+    }
+    const details = cleanText(raw.details, 280);
+    const detailsLocked = current.stage === "conferencia" || current.stage === "envio" || current.stage === "entregue";
+    if (detailsLocked && details !== current.details) {
+      return fail(state, `A personalização de ${PRODUCTS[current.kind].label} fica travada nesta etapa.`);
+    }
+    let qty = current.qty;
+    let unitPrice = current.unitPrice;
+    if (!locked) {
+      const nextQty = cleanQty(raw.qty);
+      if (nextQty === null) return fail(state, `A quantidade de ${PRODUCTS[current.kind].label} fica entre 1 e 20.`);
+      const nextPrice = cleanMoney(raw.unitPrice);
+      if (nextPrice === null) return fail(state, `O preço de ${PRODUCTS[current.kind].label} não está válido.`);
+      qty = nextQty;
+      unitPrice = nextPrice;
+    }
+    items.push({ ...current, qty, unitPrice, details, dropboxUrl: link.url, tracking });
+  }
+
+  const gross = items.reduce((sum, item) => sum + item.qty * item.unitPrice, 0);
+  if (discount > gross) return fail(state, "O desconto não pode passar do valor dos itens.");
+
+  const next: Sale = {
+    ...sale,
+    deadline,
+    payment,
+    installments,
+    discount,
+    notes: cleanText(patch.notes, 800),
+    clause: cleanText(patch.clause, 800),
+    signatureGraduate,
+    signatureSeller,
+    items,
+  };
+  return {
+    state: replaceSale(state, next),
+    result: { ok: true, message: `Contrato ${sale.number} salvo neste aparelho.`, data: { saleId } },
+  };
+}
+
+export function advanceItem(
+  state: State,
+  saleId: string,
+  itemId: string,
+  today: string,
+  tracking = "",
+): Outcome<{ saleId: string }> {
+  const sale = findSale(state, saleId);
+  if (!sale) return fail(state, "Contrato não encontrado.");
+  const item = sale.items.find((entry) => entry.id === itemId);
+  if (!item) return fail(state, "Item não encontrado.");
+  const graduate = findGraduate(state, sale.graduateId);
+  const label = PRODUCTS[item.kind].label;
+  const next = nextStage(item.stage);
+  if (!next) return fail(state, `${label} já foi entregue.`);
+  if (next === "producao" && !item.dropboxUrl) {
+    return fail(
+      state,
+      `Cole o link do Dropbox do ${label.toLowerCase()} antes de enviar para produção. Sem o arquivo não há o que produzir.`,
+    );
+  }
+  const code = cleanTracking(tracking || item.tracking);
+  if (code === null) return fail(state, "O rastreio usa letras e números, sem espaço.");
+  const updated = mapItem(sale, itemId, (current) => ({
+    ...current,
+    stage: next,
+    updatedOn: today,
+    tracking: next === "envio" || next === "entregue" ? code : current.tracking,
+    returnNote: next === "conferencia" ? "" : current.returnNote,
+  }));
+  if (!updated) return fail(state, "Item não encontrado.");
+  const who = graduate?.name ?? "o formando";
+  return {
+    state: replaceSale(state, updated),
+    result: {
+      ok: true,
+      message: `${label} de ${who} foi para ${next === "producao" ? "produção" : next === "conferencia" ? "conferência" : next === "envio" ? "envio" : "entregue"}.`,
+      data: { saleId },
+    },
+  };
+}
+
+export function returnItem(
+  state: State,
+  saleId: string,
+  itemId: string,
+  note: string,
+  today: string,
+): Outcome<{ saleId: string }> {
+  const sale = findSale(state, saleId);
+  if (!sale) return fail(state, "Contrato não encontrado.");
+  const item = sale.items.find((entry) => entry.id === itemId);
+  if (!item) return fail(state, "Item não encontrado.");
+  if (item.stage !== "conferencia") {
+    return fail(state, "A devolução sai da conferência e volta para produção.");
+  }
+  const reason = cleanText(note, 280);
+  if (reason.length < 5) {
+    return fail(state, "Diga o que a conferência recusou, para a produção saber o que refazer.");
+  }
+  const updated = mapItem(sale, itemId, (current) => ({
+    ...current,
+    stage: "producao",
+    returnNote: reason,
+    updatedOn: today,
+  }));
+  if (!updated) return fail(state, "Item não encontrado.");
+  return {
+    state: replaceSale(state, updated),
+    result: {
+      ok: true,
+      message: `${PRODUCTS[item.kind].label} voltou para produção. OS ${osNumber(sale.number, item.kind)}.`,
+      data: { saleId },
+    },
+  };
+}
+
+export function cancelSale(state: State, saleId: string): Outcome<{ saleId: string }> {
+  const sale = findSale(state, saleId);
+  if (!sale) return fail(state, "Contrato não encontrado.");
+  if (saleLocked(sale)) {
+    return fail(
+      state,
+      "Só dá para desfazer a venda enquanto todos os itens ainda estão na etapa Venda.",
+    );
+  }
+  return {
+    state: { ...state, sales: state.sales.filter((item) => item.id !== saleId) },
+    result: { ok: true, message: `Venda ${sale.number} desfeita.`, data: { saleId } },
+  };
+}
