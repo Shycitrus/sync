@@ -1,123 +1,149 @@
-import type { Channel, OrderStatus, Payment } from "@/lib/types";
+import type { ItemKind, Payment, Stage } from "@/lib/types";
 
-export const STORE = {
-  trade: "Casa Lumina",
-  legal: "Lumina Casa e Decoração LTDA",
+export const STUDIO = {
+  trade: "Prumo Formaturas",
+  legal: "Prumo Formaturas LTDA",
   document: "00.000.000/0001-91",
   city: "São Paulo",
   state: "SP",
+  phone: "(11) 3456-7890",
+  email: "contato@prumoformaturas.example",
 };
 
-export const CHANNELS: Record<
-  Channel,
-  { label: string; short: string; fee: number; dot: string }
+export const PRODUCTS: Record<
+  ItemKind,
+  { label: string; code: string; slug: string; price: number; blurb: string }
 > = {
-  mercado_livre: {
-    label: "Mercado Livre",
-    short: "ML",
-    fee: 0.16,
-    dot: "bg-amber-400",
+  album: {
+    label: "Álbum",
+    code: "ALB",
+    slug: "album",
+    price: 890,
+    blurb: "Álbum impresso da formatura",
   },
-  shopee: {
-    label: "Shopee",
-    short: "Shopee",
-    fee: 0.14,
-    dot: "bg-orange-500",
+  diploma: {
+    label: "Diploma",
+    code: "DIP",
+    slug: "diploma",
+    price: 180,
+    blurb: "Capa e lâmina do diploma",
   },
-  magalu: {
-    label: "Magalu",
-    short: "Magalu",
-    fee: 0.16,
-    dot: "bg-sky-500",
+  foto_tela: {
+    label: "Foto-tela",
+    code: "TEL",
+    slug: "foto-tela",
+    price: 320,
+    blurb: "Foto impressa em tela",
   },
-  loja: {
-    label: "Loja virtual",
-    short: "Loja",
-    fee: 0.0399,
-    dot: "bg-emerald-600",
+  revista: {
+    label: "Revista",
+    code: "REV",
+    slug: "revista",
+    price: 240,
+    blurb: "Revista da turma",
   },
-  whatsapp: {
-    label: "WhatsApp",
-    short: "WhatsApp",
-    fee: 0,
-    dot: "bg-lime-500",
+  album_estojo: {
+    label: "Álbum com estojo",
+    code: "EST",
+    slug: "album-com-estojo",
+    price: 1190,
+    blurb: "Álbum dentro do estojo",
   },
 };
 
-export const CHANNEL_ORDER: Channel[] = [
-  "mercado_livre",
-  "shopee",
-  "magalu",
-  "loja",
-  "whatsapp",
+export const PRODUCT_ORDER: ItemKind[] = [
+  "album",
+  "diploma",
+  "foto_tela",
+  "revista",
+  "album_estojo",
 ];
 
-export const PAYMENTS: { id: Payment; label: string; dueIn: number }[] = [
-  { id: "pix", label: "Pix", dueIn: 0 },
-  { id: "cartao", label: "Cartão de crédito", dueIn: 30 },
-  { id: "boleto", label: "Boleto", dueIn: 3 },
-  { id: "mercado_pago", label: "Mercado Pago", dueIn: 14 },
-];
-
-export const STATUSES: Record<
-  OrderStatus,
-  { label: string; tone: string; next: OrderStatus | null; action: string | null }
+export const STAGES: Record<
+  Stage,
+  { label: string; hint: string; tone: string; advance: string }
 > = {
-  aberto: {
-    label: "Em aberto",
+  venda: {
+    label: "Venda",
+    hint: "Contrato fechado na visita",
     tone: "bg-amber-100 text-amber-950",
-    next: "aprovado",
-    action: "Aprovar pedido",
+    advance: "Enviar para produção",
   },
-  aprovado: {
-    label: "Aprovado",
+  producao: {
+    label: "Produção",
+    hint: "Material em produção",
     tone: "bg-sky-100 text-sky-950",
-    next: "separacao",
-    action: "Enviar para separação",
+    advance: "Enviar para conferência",
   },
-  separacao: {
-    label: "Em separação",
+  conferencia: {
+    label: "Conferência",
+    hint: "Revisão antes do envio",
     tone: "bg-violet-100 text-violet-950",
-    next: "enviado",
-    action: "Marcar como enviado",
+    advance: "Aprovar e enviar",
   },
-  enviado: {
-    label: "Enviado",
-    tone: "bg-blue-100 text-blue-950",
-    next: "entregue",
-    action: "Marcar como entregue",
+  envio: {
+    label: "Envio",
+    hint: "A caminho do formando",
+    tone: "bg-emerald-100 text-emerald-950",
+    advance: "Marcar como entregue",
   },
   entregue: {
     label: "Entregue",
-    tone: "bg-emerald-100 text-emerald-950",
-    next: null,
-    action: null,
-  },
-  cancelado: {
-    label: "Cancelado",
-    tone: "bg-stone-200 text-stone-600",
-    next: null,
-    action: null,
+    hint: "Chegou ao formando",
+    tone: "bg-stone-200 text-stone-700",
+    advance: "",
   },
 };
 
-export const STATUS_FLOW: OrderStatus[] = [
-  "aberto",
-  "aprovado",
-  "separacao",
-  "enviado",
+export const STAGE_ORDER: Stage[] = [
+  "venda",
+  "producao",
+  "conferencia",
+  "envio",
   "entregue",
 ];
 
-export function paymentLabel(payment: Payment): string {
-  return PAYMENTS.find((item) => item.id === payment)?.label ?? payment;
+export const BOARD_STAGES: Stage[] = ["venda", "producao", "conferencia", "envio"];
+
+export const PAYMENTS: Record<Payment, string> = {
+  pix: "Pix",
+  dinheiro: "Dinheiro",
+  cartao: "Cartão",
+  boleto: "Boleto",
+};
+
+export const CLAUSES = [
+  "O objeto deste contrato são os itens da tabela, feitos para a formatura do contratante.",
+  "As fotos e as artes chegam por um link do Dropbox compartilhado com qualquer pessoa. O item só entra em produção com esse arquivo. O ZIP da ordem de serviço reúne este contrato e os arquivos de cada item.",
+  "Depois da produção, o item passa por conferência. Se algo for recusado, volta para produção e não segue para envio.",
+  "O envio acontece depois da conferência, até a data combinada, para o endereço da visita ou outro que o contratante informar.",
+];
+
+export function isItemKind(value: string): value is ItemKind {
+  return value in PRODUCTS;
 }
 
-export function feeLabel(fee: number): string {
-  return `${(fee * 100).toLocaleString("pt-BR", {
-    minimumFractionDigits: fee > 0 && fee < 0.1 ? 2 : 0,
-    maximumFractionDigits: 2,
-  })}%`;
+export function isStage(value: string): value is Stage {
+  return value in STAGES;
 }
 
-export const QUEUE: OrderStatus[] = ["aberto", "aprovado", "separacao"];
+export function isPayment(value: string): value is Payment {
+  return value in PAYMENTS;
+}
+
+export function nextStage(stage: Stage): Stage | null {
+  const index = STAGE_ORDER.indexOf(stage);
+  return STAGE_ORDER[index + 1] ?? null;
+}
+
+export function osNumber(saleNumber: string, kind: ItemKind): string {
+  return `${saleNumber}-${PRODUCTS[kind].code}`;
+}
+
+export function paymentPhrase(payment: Payment, installments: number): string {
+  const label = PAYMENTS[payment];
+  if (payment === "pix" || payment === "dinheiro" || installments <= 1) {
+    return `${label} à vista`;
+  }
+  return `${label} em ${installments}x`;
+}

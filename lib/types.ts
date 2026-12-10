@@ -1,148 +1,129 @@
-export type Channel =
-  | "mercado_livre"
-  | "shopee"
-  | "magalu"
-  | "loja"
-  | "whatsapp";
+export type ItemKind =
+  | "album"
+  | "diploma"
+  | "foto_tela"
+  | "revista"
+  | "album_estojo";
 
-export type Payment = "pix" | "cartao" | "boleto" | "mercado_pago";
+export type Stage = "venda" | "producao" | "conferencia" | "envio" | "entregue";
 
-export type OrderStatus =
-  | "aberto"
-  | "aprovado"
-  | "separacao"
-  | "enviado"
-  | "entregue"
-  | "cancelado";
+export type Payment = "pix" | "dinheiro" | "cartao" | "boleto";
 
-export type InvoiceStatus = "pendente" | "autorizada" | "cancelada";
-
-export type Product = {
+export type Seller = {
   id: string;
-  sku: string;
   name: string;
-  category: string;
-  price: number;
-  cost: number;
-  stock: number;
-  minStock: number;
+  phone: string;
 };
 
-export type Customer = {
+export type Graduate = {
   id: string;
   name: string;
-  kind: "pf" | "pj";
-  document: string;
-  email: string;
   phone: string;
+  email: string;
+  course: string;
+  institution: string;
+  className: string;
+  ceremonyOn: string;
+  address: string;
   city: string;
   state: string;
+  notes: string;
+  nextVisit: string;
 };
 
-export type OrderItem = {
-  productId: string;
+export type GraduateDraft = {
   name: string;
-  sku: string;
-  qty: number;
-  price: number;
-  cost: number;
+  phone: string;
+  email: string;
+  course: string;
+  institution: string;
+  className: string;
+  ceremonyOn: string;
+  address: string;
+  city: string;
+  state: string;
+  notes: string;
+  nextVisit: string;
 };
 
-export type Order = {
+export type SaleItem = {
+  id: string;
+  kind: ItemKind;
+  qty: number;
+  unitPrice: number;
+  details: string;
+  dropboxUrl: string;
+  stage: Stage;
+  tracking: string;
+  returnNote: string;
+  updatedOn: string;
+};
+
+export type Sale = {
   id: string;
   number: string;
-  customerId: string;
-  channel: Channel;
-  status: OrderStatus;
-  payment: Payment;
+  sellerId: string;
+  graduateId: string;
   createdOn: string;
-  items: OrderItem[];
-  shipping: number;
-  tracking: string;
-  invoice: {
-    status: InvoiceStatus;
-    number: string | null;
-    issuedOn: string | null;
-  };
-};
-
-export type Receivable = {
-  id: string;
-  orderId: string | null;
-  customerId: string | null;
-  description: string;
-  amount: number;
-  dueOn: string;
-  status: "aberto" | "recebido" | "cancelado";
+  deadline: string;
   payment: Payment;
-  settledOn: string | null;
-};
-
-export type Payable = {
-  id: string;
-  description: string;
-  supplier: string;
-  category: string;
-  amount: number;
-  dueOn: string;
-  status: "aberto" | "pago";
-  settledOn: string | null;
+  installments: number;
+  discount: number;
+  notes: string;
+  clause: string;
+  signatureGraduate: string;
+  signatureSeller: string;
+  items: SaleItem[];
 };
 
 export type State = {
-  products: Product[];
-  customers: Customer[];
-  orders: Order[];
-  receivables: Receivable[];
-  payables: Payable[];
+  seq: number;
+  saleSeq: number;
+  sellers: Seller[];
+  graduates: Graduate[];
+  sales: Sale[];
 };
 
-export type Ok<T extends object> = { ok: true } & T;
-export type Err = { ok: false; message: string };
-export type Result<T extends object> = Ok<T> | Err;
+export type Result<T extends object = Record<string, never>> =
+  | { ok: true; message: string; data: T }
+  | { ok: false; message: string };
 
-export type NewOrderInput = {
-  customerId: string;
-  channel: Channel;
+export type Focus = { type: "graduate"; id: string } | null;
+
+export type PlaceSaleInput = {
+  sellerId: string;
+  newSeller: { name: string; phone: string } | null;
+  graduateId: string;
+  newGraduate: GraduateDraft | null;
+  deadline: string;
   payment: Payment;
-  shipping: number;
-  lines: { productId: string; qty: number }[];
+  installments: number;
+  discount: number;
+  notes: string;
+  items: {
+    kind: ItemKind;
+    qty: number;
+    unitPrice: number;
+    details: string;
+    dropboxUrl: string;
+  }[];
 };
 
-export type NewProductInput = {
-  sku: string;
-  name: string;
-  category: string;
-  price: number;
-  cost: number;
-  stock: number;
-  minStock: number;
+export type ContractPatch = {
+  deadline: string;
+  payment: Payment;
+  installments: number;
+  discount: number;
+  notes: string;
+  clause: string;
+  signatureGraduate: string;
+  signatureSeller: string;
+  items: {
+    id: string;
+    qty: number;
+    unitPrice: number;
+    details: string;
+    dropboxUrl: string;
+    tracking: string;
+  }[];
 };
-
-export type NewCustomerInput = {
-  name: string;
-  kind: "pf" | "pj";
-  document: string;
-  email: string;
-  phone: string;
-  city: string;
-  state: string;
-};
-
-export type NewPayableInput = {
-  description: string;
-  supplier: string;
-  category: string;
-  amount: number;
-  dueOn: string;
-};
-
-export type Focus =
-  | { type: "order"; id: string }
-  | { type: "product"; id: string }
-  | { type: "customer"; id: string };
-
-export type Preset =
-  | { page: "orders"; filter: "fila" }
-  | { page: "products"; filter: "baixo" }
-  | { page: "finance"; filter: "vencidos" };

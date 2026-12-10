@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { Suspense, type ReactNode } from "react";
 import { DM_Sans, Geist_Mono } from "next/font/google";
 import { Providers } from "@/components/providers";
 import { Shell } from "@/components/shell";
@@ -20,15 +21,17 @@ export const metadata: Metadata = {
     template: "%s · Prumo",
   },
   description:
-    "Gestão comercial para quem vende em vários canais: pedidos, estoque, notas e financeiro.",
+    "Venda de formatura na casa do formando: contrato, ordem de serviço, arquivos do Dropbox e a fila até o envio.",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="pt-BR" className={`${sans.variable} ${mono.variable} h-full antialiased`}>
       <body className="min-h-full">
         <Providers>
-          <Shell>{children}</Shell>
+          <Suspense fallback={<div className="min-h-svh bg-background" />}>
+            <Shell>{children}</Shell>
+          </Suspense>
         </Providers>
       </body>
     </html>

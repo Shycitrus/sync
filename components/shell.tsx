@@ -7,18 +7,16 @@ import {
   FileTextIcon,
   LayoutDashboardIcon,
   MenuIcon,
-  PackageIcon,
+  PenLineIcon,
   RotateCcwIcon,
   SearchIcon,
-  ShoppingBagIcon,
-  StoreIcon,
   UsersIcon,
-  WalletIcon,
+  WorkflowIcon,
   XIcon,
 } from "lucide-react";
 import { toast } from "sonner";
-import { CHANNELS, QUEUE, STORE } from "@/lib/catalog";
-import { isLowStock } from "@/lib/metrics";
+import { STUDIO } from "@/lib/catalog";
+import { findGraduate } from "@/lib/lookup";
 import { useStore } from "@/lib/store";
 import type { Focus } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -35,42 +33,17 @@ import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 
 const NAV = [
-  {
-    label: "Operação",
-    items: [
-      { href: "/", label: "Início", icon: LayoutDashboardIcon },
-      { href: "/pedidos", label: "Pedidos", icon: ShoppingBagIcon, badge: "queue" },
-      { href: "/notas", label: "Notas fiscais", icon: FileTextIcon, badge: "notes" },
-    ],
-  },
-  {
-    label: "Cadastros",
-    items: [
-      { href: "/produtos", label: "Produtos", icon: PackageIcon, badge: "stock" },
-      { href: "/clientes", label: "Clientes", icon: UsersIcon },
-    ],
-  },
-  {
-    label: "Gestão",
-    items: [
-      { href: "/financeiro", label: "Financeiro", icon: WalletIcon, badge: "finance" },
-      { href: "/canais", label: "Canais", icon: StoreIcon },
-    ],
-  },
-] as const;
-
-type BadgeKey = "queue" | "notes" | "stock" | "finance";
+  { href: "/", label: "Início", icon: LayoutDashboardIcon },
+  { href: "/vender", label: "Vender", icon: PenLineIcon },
+  { href: "/vendas", label: "Contratos", icon: FileTextIcon, badge: "venda" as const },
+  { href: "/producao", label: "Produção", icon: WorkflowIcon, badge: "fila" as const },
+  { href: "/formandos", label: "Formandos", icon: UsersIcon },
+];
 
 function Mark({ className }: { className?: string }) {
   return (
     <svg viewBox="0 0 24 24" className={className} aria-hidden>
-      <path
-        d="M12 2.5v7"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth="1.8"
-        strokeLinecap="round"
-      />
+      <path d="M12 2.5v7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
       <path d="M12 10.2 18.2 21H5.8L12 10.2Z" fill="currentColor" />
     </svg>
   );
@@ -82,180 +55,159 @@ function SideNav({
   onNavigate,
 }: {
   pathname: string;
-  badges: Record<BadgeKey, number>;
+  badges: { venda: number; fila: number };
   onNavigate?: () => void;
 }) {
   return (
-    <nav className="flex flex-1 flex-col gap-5 overflow-y-auto px-3 py-4">
-      {NAV.map((group) => (
-        <div key={group.label}>
-          <p className="px-2 pb-1.5 text-[11px] font-medium tracking-wider text-sidebar-foreground/45 uppercase">
-            {group.label}
-          </p>
-          <ul className="space-y-0.5">
-            {group.items.map((item) => {
-              const active =
-                item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
-              const Icon = item.icon;
-              const count = "badge" in item ? badges[item.badge] : 0;
-              return (
-                <li key={item.href}>
-                  <Link
-                    href={item.href}
-                    onClick={onNavigate}
-                    className={cn(
-                      "flex items-center gap-2 rounded-lg px-2 py-1.5 text-sm",
-                      active
-                        ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground"
-                        : "text-sidebar-foreground/80 hover:bg-sidebar-accent/70 hover:text-sidebar-accent-foreground",
-                    )}
-                  >
-                    <Icon className="size-4 shrink-0" />
-                    <span className="truncate">{item.label}</span>
-                    {count > 0 ? (
-                      <span className="ml-auto rounded-full bg-sidebar-primary px-1.5 text-[10px] font-semibold text-sidebar-primary-foreground tabular-nums">
-                        {count}
-                      </span>
-                    ) : null}
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
-        </div>
-      ))}
+    <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-4">
+      <ul className="space-y-0.5">
+        {NAV.map((item) => {
+          const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
+          const Icon = item.icon;
+          const count = item.badge ? badges[item.badge] : 0;
+          return (
+            <li key={item.href}>
+              <Link
+                href={item.href}
+                onClick={onNavigate}
+                className={cn(
+                  "flex items-center gap-2 rounded-lg px-2 py-2 text-sm",
+                  active
+                    ? "bg-sidebar-accent text-sidebar-accent-foreground"
+                    : "text-sidebar-foreground/80 hover:bg-sidebar-accent/70",
+                )}
+              >
+                <Icon className="size-4" />
+                <span className="flex-1">{item.label}</span>
+                {count > 0 ? (
+                  <span className="rounded-full bg-sidebar-primary px-1.5 text-[11px] font-medium text-sidebar-primary-foreground">
+                    {count}
+                  </span>
+                ) : null}
+              </Link>
+            </li>
+          );
+        })}
+      </ul>
+      <p className="mt-6 px-2 text-xs leading-relaxed text-sidebar-foreground/50">
+        Venda, produção, conferência e envio. O contrato vai junto com o arquivo.
+      </p>
     </nav>
+  );
+}
+
+function Brand() {
+  return (
+    <Link href="/" className="flex items-center gap-2.5 px-4 pt-4 pb-2">
+      <span className="flex size-9 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
+        <Mark className="size-5" />
+      </span>
+      <span>
+        <span className="block text-base leading-none font-semibold tracking-tight">Prumo</span>
+        <span className="mt-1 block text-xs text-sidebar-foreground/60">formaturas</span>
+      </span>
+    </Link>
+  );
+}
+
+function StoreFoot({ onReset }: { onReset: () => void }) {
+  return (
+    <div className="border-t border-sidebar-border p-3">
+      <p className="px-1 text-sm font-medium">{STUDIO.trade}</p>
+      <p className="px-1 text-xs text-sidebar-foreground/55">
+        {STUDIO.city}/{STUDIO.state} · dados de exemplo neste navegador
+      </p>
+      <button
+        type="button"
+        onClick={onReset}
+        className="mt-2 flex w-full items-center gap-2 rounded-lg px-1 py-1.5 text-left text-xs text-sidebar-foreground/75 hover:bg-sidebar-accent"
+      >
+        <RotateCcwIcon className="size-3.5" />
+        Restaurar dados de exemplo
+      </button>
+    </div>
   );
 }
 
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { ready, state, notice, dismissNotice, setFocus, reset } = useStore();
-  const [open, setOpen] = useState(false);
-  const [confirmReset, setConfirmReset] = useState(false);
+  const { state, notice, dismissNotice, setFocus, reset } = useStore();
+  const [menu, setMenu] = useState(false);
   const [query, setQuery] = useState("");
+  const [confirmReset, setConfirmReset] = useState(false);
 
   const badges = useMemo(() => {
-    if (!state) return { queue: 0, notes: 0, stock: 0, finance: 0 };
-    const today = state.orders.reduce(
-      (latest, order) => (order.createdOn > latest ? order.createdOn : latest),
-      "0000-00-00",
-    );
-    const clock = new Date();
-    const todayReal = `${clock.getFullYear()}-${String(clock.getMonth() + 1).padStart(2, "0")}-${String(clock.getDate()).padStart(2, "0")}`;
-    const day = ready ? todayReal : today;
+    const items = state?.sales.flatMap((sale) => sale.items) ?? [];
     return {
-      queue: state.orders.filter((order) => QUEUE.includes(order.status)).length,
-      notes: state.orders.filter(
-        (order) => order.invoice.status === "pendente" && order.status !== "cancelado",
-      ).length,
-      stock: state.products.filter(isLowStock).length,
-      finance:
-        state.receivables.filter((item) => item.status === "aberto" && item.dueOn <= day)
-          .length +
-        state.payables.filter((item) => item.status === "aberto" && item.dueOn <= day)
-          .length,
+      venda: items.filter((item) => item.stage === "venda").length,
+      fila: items.filter((item) => item.stage === "producao" || item.stage === "conferencia" || item.stage === "envio").length,
     };
-  }, [ready, state]);
+  }, [state]);
 
   const hits = useMemo(() => {
     if (!state) return [];
     const term = query.trim().toLocaleLowerCase("pt-BR");
     if (term.length < 2) return [];
-    const found: Array<{
-      key: string;
-      title: string;
-      meta: string;
-      href: string;
-      focus: Focus;
-    }> = [];
-    const push = (hit: (typeof found)[number]) => {
-      if (found.length < 8) found.push(hit);
-    };
-    for (const customer of state.customers) {
-      const hay = `${customer.name} ${customer.city} ${customer.document}`.toLocaleLowerCase(
-        "pt-BR",
-      );
+    const found: { key: string; title: string; meta: string; href: string; focus: Focus }[] = [];
+    for (const graduate of state.graduates) {
+      const hay = `${graduate.name} ${graduate.course} ${graduate.institution} ${graduate.className}`.toLocaleLowerCase("pt-BR");
       if (!hay.includes(term)) continue;
-      push({
-        key: customer.id,
-        title: customer.name,
-        meta: `Cliente · ${customer.city}/${customer.state}`,
-        href: "/clientes",
-        focus: { type: "customer", id: customer.id },
+      found.push({
+        key: graduate.id,
+        title: graduate.name,
+        meta: `${graduate.course} · ${graduate.institution}`,
+        href: "/formandos",
+        focus: { type: "graduate", id: graduate.id },
       });
     }
-    for (const product of state.products) {
-      const hay = `${product.name} ${product.sku}`.toLocaleLowerCase("pt-BR");
+    for (const sale of state.sales) {
+      const graduate = findGraduate(state, sale.graduateId);
+      const hay = `${sale.number} ${graduate?.name ?? ""}`.toLocaleLowerCase("pt-BR");
       if (!hay.includes(term)) continue;
-      push({
-        key: product.id,
-        title: product.name,
-        meta: `Produto · ${product.sku}`,
-        href: "/produtos",
-        focus: { type: "product", id: product.id },
+      found.push({
+        key: sale.id,
+        title: `${sale.number} · ${graduate?.name ?? "Formando"}`,
+        meta: "Contrato",
+        href: `/vendas/${sale.id}`,
+        focus: null,
       });
     }
-    for (const order of state.orders) {
-      const customer = state.customers.find((item) => item.id === order.customerId);
-      const hay = `${order.number} ${customer?.name ?? ""} ${CHANNELS[order.channel].label}`.toLocaleLowerCase(
-        "pt-BR",
-      );
-      if (!hay.includes(term)) continue;
-      push({
-        key: order.id,
-        title: `${order.number} · ${customer?.name ?? "Cliente"}`,
-        meta: `Pedido · ${CHANNELS[order.channel].short}`,
-        href: "/pedidos",
-        focus: { type: "order", id: order.id },
-      });
-    }
-    return found;
+    return found.slice(0, 8);
   }, [query, state]);
 
   function openHit(hit: (typeof hits)[number]) {
     setFocus(hit.focus);
     setQuery("");
-    setOpen(false);
     router.push(hit.href);
   }
 
   return (
     <div className="min-h-svh bg-background text-foreground">
-      <aside className="fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex">
+      <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex">
         <Brand />
         <SideNav pathname={pathname} badges={badges} />
         <StoreFoot onReset={() => setConfirmReset(true)} />
       </aside>
 
-      <Sheet open={open} onOpenChange={setOpen}>
-        <SheetContent
-          side="left"
-          className="w-72 bg-sidebar p-0 text-sidebar-foreground sm:max-w-xs"
-        >
+      <Sheet open={menu} onOpenChange={setMenu}>
+        <SheetContent side="left" className="no-print w-72 bg-sidebar p-0 text-sidebar-foreground sm:max-w-xs">
           <SheetTitle className="sr-only">Menu</SheetTitle>
           <Brand />
-          <SideNav pathname={pathname} badges={badges} onNavigate={() => setOpen(false)} />
+          <SideNav pathname={pathname} badges={badges} onNavigate={() => setMenu(false)} />
           <StoreFoot
             onReset={() => {
-              setOpen(false);
+              setMenu(false);
               setConfirmReset(true);
             }}
           />
         </SheetContent>
       </Sheet>
 
-      <div className="lg:pl-60">
-        <header className="sticky top-0 z-20 border-b bg-background/90 backdrop-blur">
+      <div className="lg:pl-60 print:pl-0">
+        <header className="no-print sticky top-0 z-20 border-b bg-background/90 backdrop-blur">
           <div className="flex items-center gap-2 px-3 py-2.5 sm:px-5">
-            <Button
-              variant="ghost"
-              size="icon"
-              className="lg:hidden"
-              onClick={() => setOpen(true)}
-              aria-label="Abrir menu"
-            >
+            <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setMenu(true)} aria-label="Abrir menu">
               <MenuIcon />
             </Button>
             <div className="relative min-w-0 flex-1">
@@ -267,16 +219,14 @@ export function Shell({ children }: { children: ReactNode }) {
                   if (event.key === "Escape") setQuery("");
                   if (event.key === "Enter" && hits[0]) openHit(hits[0]);
                 }}
-                placeholder="Buscar pedido, produto ou cliente"
-                aria-label="Buscar pedido, produto ou cliente"
+                placeholder="Buscar contrato, formando ou turma"
+                aria-label="Buscar contrato, formando ou turma"
                 className="bg-card pl-8"
               />
               {query.trim().length >= 2 ? (
                 <div className="absolute top-full right-0 left-0 z-30 mt-1 overflow-hidden rounded-lg bg-popover shadow-lg ring-1 ring-foreground/10">
                   {hits.length === 0 ? (
-                    <p className="px-3 py-3 text-sm text-muted-foreground">
-                      Nada com “{query.trim()}”.
-                    </p>
+                    <p className="px-3 py-3 text-sm text-muted-foreground">Nada com “{query.trim()}”.</p>
                   ) : (
                     <ul>
                       {hits.map((hit) => (
@@ -287,9 +237,7 @@ export function Shell({ children }: { children: ReactNode }) {
                             onClick={() => openHit(hit)}
                           >
                             <span className="truncate font-medium">{hit.title}</span>
-                            <span className="shrink-0 text-xs text-muted-foreground">
-                              {hit.meta}
-                            </span>
+                            <span className="shrink-0 text-xs text-muted-foreground">{hit.meta}</span>
                           </button>
                         </li>
                       ))}
@@ -308,16 +256,15 @@ export function Shell({ children }: { children: ReactNode }) {
             </div>
           ) : null}
         </header>
-        <main className="mx-auto w-full min-w-0 max-w-6xl px-4 py-6 sm:px-6">{children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-7xl px-4 py-6 sm:px-6">{children}</main>
       </div>
 
       <Dialog open={confirmReset} onOpenChange={setConfirmReset}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Restaurar a loja de exemplo?</DialogTitle>
+            <DialogTitle>Restaurar a operação de exemplo?</DialogTitle>
             <DialogDescription>
-              Pedidos, produtos e lançamentos feitos neste navegador somem. A Casa Lumina
-              volta ao ponto de partida.
+              Vendas, contratos e formandos criados neste navegador somem. A carteira de exemplo volta ao ponto de partida.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -329,7 +276,7 @@ export function Shell({ children }: { children: ReactNode }) {
               onClick={() => {
                 reset();
                 setConfirmReset(false);
-                toast.success("Loja de exemplo restaurada.");
+                toast.success("Operação de exemplo restaurada.");
               }}
             >
               <RotateCcwIcon />
@@ -338,43 +285,6 @@ export function Shell({ children }: { children: ReactNode }) {
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </div>
-  );
-}
-
-function Brand() {
-  return (
-    <Link href="/" className="flex items-center gap-2.5 px-4 pt-4 pb-2">
-      <span className="flex size-9 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-        <Mark className="size-5" />
-      </span>
-      <span>
-        <span className="block text-base leading-none font-semibold tracking-tight">
-          Prumo
-        </span>
-        <span className="mt-1 block text-xs text-sidebar-foreground/60">
-          gestão comercial
-        </span>
-      </span>
-    </Link>
-  );
-}
-
-function StoreFoot({ onReset }: { onReset: () => void }) {
-  return (
-    <div className="border-t border-sidebar-border p-3">
-      <p className="px-1 text-sm font-medium">{STORE.trade}</p>
-      <p className="px-1 text-xs text-sidebar-foreground/55">
-        {STORE.city}/{STORE.state} · dados de exemplo
-      </p>
-      <button
-        type="button"
-        onClick={onReset}
-        className="mt-2 flex w-full items-center gap-2 rounded-lg px-1 py-1.5 text-left text-xs text-sidebar-foreground/75 hover:bg-sidebar-accent"
-      >
-        <RotateCcwIcon className="size-3.5" />
-        Restaurar dados de exemplo
-      </button>
     </div>
   );
 }

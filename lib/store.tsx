@@ -3,38 +3,30 @@
 import { useSyncExternalStore } from "react";
 import { todayStamp } from "@/lib/dates";
 import {
-  adjustStock,
-  advanceOrder,
-  cancelOrder,
-  createCustomer,
-  createPayable,
-  createProduct,
-  emitInvoice,
-  placeOrder,
-  settlePayable,
-  settleReceivable,
-  updateProduct,
+  advanceItem,
+  cancelSale,
+  placeSale,
+  returnItem,
+  saveGraduate,
+  updateContract,
 } from "@/lib/ops";
 import { createSeed } from "@/lib/seed";
 import type {
+  ContractPatch,
   Focus,
-  NewCustomerInput,
-  NewOrderInput,
-  NewPayableInput,
-  NewProductInput,
-  Preset,
+  GraduateDraft,
+  PlaceSaleInput,
   Result,
   State,
 } from "@/lib/types";
 
-const KEY = "prumo.casa-lumina.v1";
+const KEY = "prumo.formaturas.v1";
 
 type Snapshot = {
   ready: boolean;
   state: State | null;
   notice: string | null;
-  focus: Focus | null;
-  preset: Preset | null;
+  focus: Focus;
 };
 
 const SERVER_SNAPSHOT: Snapshot = {
@@ -42,7 +34,6 @@ const SERVER_SNAPSHOT: Snapshot = {
   state: null,
   notice: null,
   focus: null,
-  preset: null,
 };
 
 let current = SERVER_SNAPSHOT;
@@ -57,20 +48,20 @@ function isState(value: unknown): value is State {
   if (!value || typeof value !== "object") return false;
   const candidate = value as State;
   if (
-    !Array.isArray(candidate.products) ||
-    !Array.isArray(candidate.customers) ||
-    !Array.isArray(candidate.orders) ||
-    !Array.isArray(candidate.receivables) ||
-    !Array.isArray(candidate.payables)
+    !Array.isArray(candidate.sellers) ||
+    !Array.isArray(candidate.graduates) ||
+    !Array.isArray(candidate.sales) ||
+    typeof candidate.seq !== "number" ||
+    typeof candidate.saleSeq !== "number"
   ) {
     return false;
   }
-  return candidate.orders.every(
-    (order) =>
-      Boolean(order) &&
-      Array.isArray(order.items) &&
-      Boolean(order.invoice) &&
-      typeof order.number === "string",
+  return candidate.sales.every(
+    (sale) =>
+      Boolean(sale) &&
+      typeof sale.number === "string" &&
+      Array.isArray(sale.items) &&
+      sale.items.every((item) => Boolean(item) && typeof item.kind === "string"),
   );
 }
 
@@ -86,14 +77,14 @@ function load(): Snapshot {
       if (isState(parsed)) state = parsed;
       else {
         notice =
-          "Os dados salvos neste navegador estavam incompletos. Restauramos a loja de exemplo.";
+          "Os dados salvos neste navegador estavam incompletos. Restauramos a operação de exemplo.";
       }
     }
   } catch {
     notice =
-      "Não foi possível ler os dados salvos neste navegador. Restauramos a loja de exemplo.";
+      "Não foi possível ler os dados salvos neste navegador. Restauramos a operação de exemplo.";
   }
-  current = { ...current, ready: true, state, notice };
+  current = { ready: true, state, notice, focus: null };
   return current;
 }
 
@@ -133,10 +124,13 @@ function run<T extends object>(
   if (!snapshot.state) {
     return { ok: false, message: "A operação ainda está carregando." };
   }
-  const today = todayStamp();
-  const next = change(snapshot.state, today);
+  const next = change(snapshot.state, todayStamp());
   if (next.result.ok) commit({ ...snapshot, state: next.state });
   return next.result;
+}
+
+export function dismissNotice() {
+  if (current.notice) commit({ ...current, notice: null });
 }
 
 export function useStore() {
@@ -147,44 +141,26 @@ export function useStore() {
     state: snapshot.state,
     notice: snapshot.notice,
     focus: snapshot.focus,
-    preset: snapshot.preset,
-    dismissNotice: () => {
-      if (current.notice) commit({ ...current, notice: null });
-    },
-    setFocus: (focus: Focus | null) => commit({ ...load(), focus }),
-    setPreset: (preset: Preset | null) => commit({ ...load(), preset }),
+    dismissNotice,
+    setFocus: (focus: Focus) => commit({ ...load(), focus }),
     reset: () => {
       commit({
         ready: true,
         state: createSeed(todayStamp()),
         notice: null,
         focus: null,
-        preset: null,
       });
     },
-    placeOrder: (input: NewOrderInput) =>
-      run((state, today) => placeOrder(state, input, today)),
-    advanceOrder: (orderId: string, tracking?: string) =>
-      run((state) => advanceOrder(state, orderId, tracking)),
-    cancelOrder: (orderId: string) =>
-      run((state, today) => cancelOrder(state, orderId, today)),
-    emitInvoice: (orderId: string) =>
-      run((state, today) => emitInvoice(state, orderId, today)),
-    adjustStock: (productId: string, delta: number) =>
-      run((state) => adjustStock(state, productId, delta)),
-    updateProduct: (
-      productId: string,
-      patch: { price: number; cost: number; minStock: number },
-    ) => run((state) => updateProduct(state, productId, patch)),
-    createProduct: (input: NewProductInput) =>
-      run((state) => createProduct(state, input)),
-    createCustomer: (input: NewCustomerInput) =>
-      run((state) => createCustomer(state, input)),
-    createPayable: (input: NewPayableInput) =>
-      run((state) => createPayable(state, input)),
-    settleReceivable: (id: string) =>
-      run((state, today) => settleReceivable(state, id, today)),
-    settlePayable: (id: string) =>
-      run((state, today) => settlePayable(state, id, today)),
+    placeSale: (input: PlaceSaleInput) =>
+      run((state, today) => placeSale(state, input, today)),
+    updateContract: (saleId: string, patch: ContractPatch) =>
+      run((state) => updateContract(state, saleId, patch)),
+    advanceItem: (saleId: string, itemId: string, tracking?: string) =>
+      run((state, today) => advanceItem(state, saleId, itemId, today, tracking)),
+    returnItem: (saleId: string, itemId: string, note: string) =>
+      run((state, today) => returnItem(state, saleId, itemId, note, today)),
+    cancelSale: (saleId: string) => run((state) => cancelSale(state, saleId)),
+    saveGraduate: (id: string | null, draft: GraduateDraft) =>
+      run((state) => saveGraduate(state, { id, draft })),
   };
 }

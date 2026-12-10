@@ -14,8 +14,9 @@ export function roundMoney(value: number): number {
 }
 
 export function formatDay(stamp: string): string {
-  const [year, month, day] = stamp.split("-");
-  return `${day}/${month}/${year}`;
+  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(stamp);
+  if (!match) return "—";
+  return `${match[3]}/${match[2]}/${match[1]}`;
 }
 
 export function formatShort(stamp: string): string {
@@ -53,6 +54,13 @@ export function duePhrase(
   if (dueOn === today) return "Vence hoje";
   const days = diffDays(dueOn, today);
   return days === 1 ? "Vence amanhã" : `Vence em ${days} dias`;
+}
+
+export function moneyInput(value: number): string {
+  return roundMoney(value).toLocaleString("pt-BR", {
+    minimumFractionDigits: 2,
+    maximumFractionDigits: 2,
+  });
 }
 
 export function parseDecimal(input: string): number | null {
