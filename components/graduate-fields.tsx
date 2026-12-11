@@ -18,7 +18,6 @@ export function emptyGraduate(): GraduateDraft {
     city: "São Paulo",
     state: "SP",
     notes: "",
-    nextVisit: "",
   };
 }
 
@@ -35,7 +34,6 @@ export function graduateToDraft(graduate: Graduate): GraduateDraft {
     city: graduate.city,
     state: graduate.state,
     notes: graduate.notes,
-    nextVisit: graduate.nextVisit,
   };
 }
 
@@ -83,9 +81,6 @@ export function GraduateFields({
       </Field>
       <Field label="E-mail" hint="Opcional">
         <Input type="email" value={value.email} onChange={(event) => set("email", event.target.value)} className="h-10" />
-      </Field>
-      <Field label="Próxima visita" hint="Se a venda não fechar hoje">
-        <Input type="date" value={value.nextVisit} onChange={(event) => set("nextVisit", event.target.value)} className="h-10" />
       </Field>
       <div className="sm:col-span-2">
         <Field label="Observação da casa">

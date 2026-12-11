@@ -6,7 +6,7 @@ Os formandos e as vendas de exemplo são da carteira da Prumo Formaturas, em Sã
 
 ## O fluxo
 
-1. **Visita.** O vendedor abre **Vender**, escolhe o formando (ou cadastra na hora) e os itens.
+1. **Visita.** O admin marca a visita em **Visitas**. Ela aparece só no perfil daquele vendedor. Na casa, o vendedor abre **Vender**.
 2. **Arquivo.** Um arquivo no cadastro basta para seguir. Arquivo digital é só uma caixinha, sem segundo envio.
 3. **Contrato.** O Prumo abre o contrato preenchido. Dá para completar prazo, combinação, assinatura e, se quiser, um link do Dropbox.
 4. **Produção.** Os itens novos entram na produção já com o arquivo do cadastro. A fila separa por mês. Álbum e álbum com estojo ficam verdes dentro do prazo de 3 meses, amarelos quando o prazo se aproxima e vermelhos depois dele. Dá para filtrar por escola, mês, A–Z, mais antigo e mais novo.

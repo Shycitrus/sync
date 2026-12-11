@@ -15,17 +15,19 @@ export function Choice({
   options,
   placeholder = "Escolher",
   className,
+  label: accessibleName,
 }: {
   value: string;
   onValueChange: (value: string) => void;
   options: { value: string; label: string }[];
   placeholder?: string;
   className?: string;
+  label?: string;
 }) {
   const label = options.find((option) => option.value === value)?.label;
   return (
     <Select value={value} onValueChange={(next) => next && onValueChange(next)}>
-      <SelectTrigger className={cn("w-full bg-card", className)}>
+      <SelectTrigger aria-label={accessibleName} className={cn("w-full bg-card", className)}>
         <SelectValue placeholder={placeholder}>{label ?? placeholder}</SelectValue>
       </SelectTrigger>
       <SelectContent>

@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { BOARD_STAGES, PRODUCTS, STAGES } from "@/lib/catalog";
 import { todayStamp } from "@/lib/dates";
-import { formatDay, formatLong, greeting } from "@/lib/format";
+import { formatLong, greeting } from "@/lib/format";
 import { findGraduate, findSeller } from "@/lib/lookup";
 import { useStore } from "@/lib/store";
 import { saleTotal } from "@/lib/totals";
@@ -24,9 +24,6 @@ export function HomePage() {
   const today = todayStamp();
   const items = state.sales.flatMap((sale) => sale.items.map((item) => ({ sale, item })));
   const count = (stage: Stage) => items.filter((entry) => entry.item.stage === stage).length;
-  const visits = state.graduates
-    .filter((graduate) => graduate.nextVisit && graduate.nextVisit >= today)
-    .sort((a, b) => a.nextVisit.localeCompare(b.nextVisit));
   const recent = state.sales.slice(0, 5);
 
   return (
@@ -44,7 +41,7 @@ export function HomePage() {
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          ["Visitas de hoje", String(visits.filter((graduate) => graduate.nextVisit === today).length)],
+          ["Contratos", String(state.sales.length)],
           ["Em produção", String(count("producao"))],
           ["Em conferência", String(count("conferencia"))],
           ["Para enviar", String(count("envio"))],
@@ -82,39 +79,7 @@ export function HomePage() {
         </p>
       </section>
 
-      <section className="grid gap-6 lg:grid-cols-[minmax(0,1fr)_minmax(0,1.3fr)]">
-        <div className="min-w-0">
-          <h2 className="text-sm font-medium">Próximas visitas</h2>
-          {visits.length === 0 ? (
-            <p className="mt-3 rounded-xl bg-card px-4 py-6 text-sm text-muted-foreground ring-1 ring-foreground/10">
-              Nenhuma visita marcada. O vendedor cadastra o formando na hora, na casa dele.
-            </p>
-          ) : (
-            <ul className="mt-3 space-y-2">
-              {visits.map((graduate) => (
-                <li key={graduate.id} className="rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10">
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <p className="truncate font-medium">{graduate.name}</p>
-                      <p className="text-sm text-muted-foreground">
-                        {graduate.course} · {graduate.institution}
-                      </p>
-                      <p className="text-sm text-muted-foreground">
-                        {graduate.nextVisit === today ? "Hoje" : formatDay(graduate.nextVisit)} · {graduate.address}
-                      </p>
-                    </div>
-                    <Link
-                      href={`/vender?formando=${graduate.id}`}
-                      className={buttonVariants({ variant: "outline", size: "sm" })}
-                    >
-                      Vender
-                    </Link>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+      <section>
         <div className="min-w-0">
           <h2 className="text-sm font-medium">Contratos recentes</h2>
           <ul className="mt-3 divide-y rounded-xl bg-card ring-1 ring-foreground/10">

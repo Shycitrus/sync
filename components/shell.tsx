@@ -4,21 +4,25 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { useMemo, useState, type ReactNode } from "react";
 import {
+  CalendarIcon,
   FileTextIcon,
   LayoutDashboardIcon,
   MenuIcon,
   PenLineIcon,
   RotateCcwIcon,
   SearchIcon,
+  UserRoundIcon,
   UsersIcon,
   WorkflowIcon,
   XIcon,
 } from "lucide-react";
 import { toast } from "sonner";
+import { Choice } from "@/components/choice";
 import { STUDIO } from "@/lib/catalog";
+import { todayStamp } from "@/lib/dates";
 import { findGraduate } from "@/lib/lookup";
 import { useStore } from "@/lib/store";
-import type { Focus } from "@/lib/types";
+import type { Focus, Role } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { Button } from "@/components/ui/button";
 import {
@@ -32,13 +36,36 @@ import {
 import { Input } from "@/components/ui/input";
 import { Sheet, SheetContent, SheetTitle } from "@/components/ui/sheet";
 
-const NAV = [
+type Badge = "venda" | "fila" | "visitas";
+
+type NavItem = {
+  href: string;
+  label: string;
+  icon: typeof LayoutDashboardIcon;
+  badge?: Badge;
+};
+
+const NAV: NavItem[] = [
   { href: "/", label: "Início", icon: LayoutDashboardIcon },
   { href: "/vender", label: "Vender", icon: PenLineIcon },
-  { href: "/vendas", label: "Contratos", icon: FileTextIcon, badge: "venda" as const },
-  { href: "/producao", label: "Produção", icon: WorkflowIcon, badge: "fila" as const },
+  { href: "/vendas", label: "Contratos", icon: FileTextIcon, badge: "venda" },
+  { href: "/producao", label: "Produção", icon: WorkflowIcon, badge: "fila" },
   { href: "/formandos", label: "Formandos", icon: UsersIcon },
 ];
+
+function navFor(role: Role | null, selfId: string): NavItem[] {
+  if (role === "admin") {
+    return [
+      ...NAV,
+      { href: "/visitas", label: "Visitas", icon: CalendarIcon, badge: "visitas" },
+      { href: "/vendedores", label: "Vendedores", icon: UserRoundIcon },
+    ];
+  }
+  if (role === "vendedor" && selfId) {
+    return [...NAV, { href: `/vendedores/${selfId}`, label: "Meu perfil", icon: UserRoundIcon }];
+  }
+  return NAV;
+}
 
 function Mark({ className }: { className?: string }) {
   return (
@@ -51,17 +78,19 @@ function Mark({ className }: { className?: string }) {
 
 function SideNav({
   pathname,
+  items,
   badges,
   onNavigate,
 }: {
   pathname: string;
-  badges: { venda: number; fila: number };
+  items: NavItem[];
+  badges: { venda: number; fila: number; visitas: number };
   onNavigate?: () => void;
 }) {
   return (
     <nav className="flex flex-1 flex-col gap-1 overflow-y-auto px-3 py-4">
       <ul className="space-y-0.5">
-        {NAV.map((item) => {
+        {items.map((item) => {
           const active = item.href === "/" ? pathname === "/" : pathname.startsWith(item.href);
           const Icon = item.icon;
           const count = item.badge ? badges[item.badge] : 0;
@@ -132,16 +161,20 @@ function StoreFoot({ onReset }: { onReset: () => void }) {
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { state, notice, dismissNotice, setFocus, reset } = useStore();
+  const { state, notice, dismissNotice, setFocus, reset, viewerId, setViewer } = useStore();
   const [menu, setMenu] = useState(false);
   const [query, setQuery] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
 
+  const viewer = state?.sellers.find((person) => person.id === viewerId) ?? null;
+  const nav = navFor(viewer?.role ?? null, viewer?.id ?? "");
   const badges = useMemo(() => {
+    const today = todayStamp();
     const items = state?.sales.flatMap((sale) => sale.items) ?? [];
     return {
       venda: items.filter((item) => item.stage === "venda").length,
       fila: items.filter((item) => item.stage === "producao" || item.stage === "conferencia" || item.stage === "envio").length,
+      visitas: state?.visits.filter((visit) => visit.on >= today).length ?? 0,
     };
   }, [state]);
 
@@ -186,7 +219,7 @@ export function Shell({ children }: { children: ReactNode }) {
     <div className="min-h-svh bg-background text-foreground">
       <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex">
         <Brand />
-        <SideNav pathname={pathname} badges={badges} />
+        <SideNav pathname={pathname} items={nav} badges={badges} />
         <StoreFoot onReset={() => setConfirmReset(true)} />
       </aside>
 
@@ -194,7 +227,7 @@ export function Shell({ children }: { children: ReactNode }) {
         <SheetContent side="left" className="no-print w-72 bg-sidebar p-0 text-sidebar-foreground sm:max-w-xs">
           <SheetTitle className="sr-only">Menu</SheetTitle>
           <Brand />
-          <SideNav pathname={pathname} badges={badges} onNavigate={() => setMenu(false)} />
+          <SideNav pathname={pathname} items={nav} badges={badges} onNavigate={() => setMenu(false)} />
           <StoreFoot
             onReset={() => {
               setMenu(false);
@@ -210,6 +243,20 @@ export function Shell({ children }: { children: ReactNode }) {
             <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setMenu(true)} aria-label="Abrir menu">
               <MenuIcon />
             </Button>
+            {state && viewerId ? (
+              <label className="w-36 shrink-0 sm:w-52">
+                <span className="sr-only">Entrar como</span>
+                <Choice
+                  label="Entrar como"
+                  value={viewerId}
+                  onValueChange={setViewer}
+                  options={state.sellers.map((person) => ({
+                    value: person.id,
+                    label: person.role === "admin" ? `${person.name} · admin` : person.name,
+                  }))}
+                />
+              </label>
+            ) : null}
             <div className="relative min-w-0 flex-1">
               <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input

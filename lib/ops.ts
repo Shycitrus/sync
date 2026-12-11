@@ -104,10 +104,10 @@ export function placeSale(
     if (!parsed.ok) return fail(state, parsed.message);
     const taken = takeId(current, "v");
     current = taken.state;
-    seller = { id: taken.id, ...parsed.value };
+    seller = { id: taken.id, ...parsed.value, role: "vendedor" };
   } else {
     seller = findSeller(current, input.sellerId);
-    if (!seller) return fail(state, "Escolha quem está na visita.");
+    if (!seller || seller.role !== "vendedor") return fail(state, "Escolha o vendedor que está na visita.");
   }
 
   let graduate: Graduate | null = null;
@@ -400,5 +400,52 @@ export function cancelSale(state: State, saleId: string): Outcome<{ saleId: stri
   return {
     state: { ...state, sales: state.sales.filter((item) => item.id !== saleId) },
     result: { ok: true, message: `Venda ${sale.number} desfeita.`, data: { saleId } },
+  };
+}
+
+export function scheduleVisit(
+  state: State,
+  input: { actorId: string; sellerId: string; graduateId: string; on: string; note: string },
+  today: string,
+): Outcome<{ id: string }> {
+  const actor = findSeller(state, input.actorId);
+  if (!actor || actor.role !== "admin") return fail(state, "Só o admin agenda visita.");
+  const seller = findSeller(state, input.sellerId);
+  if (!seller || seller.role !== "vendedor") return fail(state, "Escolha o vendedor que vai na casa.");
+  const graduate = findGraduate(state, input.graduateId);
+  if (!graduate) return fail(state, "Escolha o formando da visita.");
+  const on = cleanDate(input.on);
+  if (!on) return fail(state, "Informe o dia da visita.");
+  if (on < today) return fail(state, "A visita precisa ser hoje ou um dia seguinte.");
+  const duplicate = state.visits.some(
+    (visit) => visit.sellerId === seller.id && visit.graduateId === graduate.id && visit.on === on,
+  );
+  if (duplicate) return fail(state, "Essa visita já está na agenda desse vendedor.");
+  const taken = takeId(state, "t");
+  const visit = {
+    id: taken.id,
+    sellerId: seller.id,
+    graduateId: graduate.id,
+    on,
+    note: cleanText(input.note, 200),
+  };
+  return {
+    state: { ...taken.state, visits: [...taken.state.visits, visit] },
+    result: {
+      ok: true,
+      message: `Visita de ${seller.name} marcada na casa de ${graduate.name}.`,
+      data: { id: visit.id },
+    },
+  };
+}
+
+export function cancelVisit(state: State, input: { actorId: string; visitId: string }): Outcome<{ id: string }> {
+  const actor = findSeller(state, input.actorId);
+  if (!actor || actor.role !== "admin") return fail(state, "Só o admin desmarca visita.");
+  const visit = state.visits.find((item) => item.id === input.visitId);
+  if (!visit) return fail(state, "Visita não encontrada.");
+  return {
+    state: { ...state, visits: state.visits.filter((item) => item.id !== visit.id) },
+    result: { ok: true, message: "Visita desmarcada.", data: { id: visit.id } },
   };
 }

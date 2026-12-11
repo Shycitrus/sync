@@ -1,5 +1,5 @@
 import { addDays } from "@/lib/dates";
-import type { Graduate, Sale, SaleItem, Seller, State } from "@/lib/types";
+import type { Graduate, Sale, SaleItem, Seller, State, Visit } from "@/lib/types";
 
 function withFile(person: Omit<Graduate, "fileName">): Graduate {
   const slug = person.name
@@ -28,9 +28,11 @@ export function createSeed(today: string): State {
   const day = (delta: number) => addDays(today, delta);
 
   const sellers: Seller[] = [
-    { id: "v1", name: "Camila Rocha", phone: "(11) 98001-1001" },
-    { id: "v2", name: "Diego Martins", phone: "(11) 98002-1002" },
-    { id: "v3", name: "Helena Pires", phone: "(11) 98003-1003" },
+    { id: "a1", name: "Lívia Prado", phone: "(11) 97000-1001", role: "admin" },
+    { id: "a2", name: "André Vasques", phone: "(11) 97000-1002", role: "admin" },
+    { id: "v1", name: "Camila Rocha", phone: "(11) 98001-1001", role: "vendedor" },
+    { id: "v2", name: "Diego Martins", phone: "(11) 98002-1002", role: "vendedor" },
+    { id: "v3", name: "Helena Pires", phone: "(11) 98003-1003", role: "vendedor" },
   ];
 
   const graduates: Graduate[] = ([
@@ -47,7 +49,6 @@ export function createSeed(today: string): State {
       city: "São Paulo",
       state: "SP",
       notes: "A mãe acompanha a escolha do álbum.",
-      nextVisit: "",
     },
     {
       id: "g2",
@@ -62,7 +63,6 @@ export function createSeed(today: string): State {
       city: "São Paulo",
       state: "SP",
       notes: "",
-      nextVisit: "",
     },
     {
       id: "g3",
@@ -77,7 +77,6 @@ export function createSeed(today: string): State {
       city: "São Paulo",
       state: "SP",
       notes: "",
-      nextVisit: "",
     },
     {
       id: "g4",
@@ -92,7 +91,6 @@ export function createSeed(today: string): State {
       city: "São Paulo",
       state: "SP",
       notes: "Vai mandar as fotos da família ainda hoje.",
-      nextVisit: "",
     },
     {
       id: "g5",
@@ -107,7 +105,6 @@ export function createSeed(today: string): State {
       city: "São Paulo",
       state: "SP",
       notes: "",
-      nextVisit: "",
     },
     {
       id: "g6",
@@ -122,7 +119,6 @@ export function createSeed(today: string): State {
       city: "São Paulo",
       state: "SP",
       notes: "",
-      nextVisit: "",
     },
     {
       id: "g7",
@@ -137,7 +133,6 @@ export function createSeed(today: string): State {
       city: "São Paulo",
       state: "SP",
       notes: "Pediu para chegar depois das 19h.",
-      nextVisit: day(1),
     },
     {
       id: "g8",
@@ -151,8 +146,7 @@ export function createSeed(today: string): State {
       address: "Rua Olimpíadas, 150, Vila Olímpia",
       city: "São Paulo",
       state: "SP",
-      notes: "Primeira visita. Quer álbum e revista.",
-      nextVisit: day(0),
+      notes: "Quer álbum e revista.",
     },
   ] as Omit<Graduate, "fileName">[]).map(withFile);
 
@@ -360,11 +354,36 @@ export function createSeed(today: string): State {
     },
   ];
 
+  const visits: Visit[] = [
+    {
+      id: "t1",
+      sellerId: "v1",
+      graduateId: "g8",
+      on: day(0),
+      note: "Primeira visita. Quer álbum e revista.",
+    },
+    {
+      id: "t2",
+      sellerId: "v2",
+      graduateId: "g7",
+      on: day(1),
+      note: "Chegar depois das 19h. Levar a tabela de álbum.",
+    },
+    {
+      id: "t3",
+      sellerId: "v3",
+      graduateId: "g4",
+      on: day(4),
+      note: "Levar amostra de capa com o brasão da Poli.",
+    },
+  ];
+
   return {
     seq: 200,
     saleSeq: 1047,
     sellers,
     graduates,
     sales,
+    visits,
   };
 }

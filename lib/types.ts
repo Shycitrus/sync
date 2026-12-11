@@ -9,10 +9,21 @@ export type Stage = "venda" | "producao" | "conferencia" | "envio" | "entregue";
 
 export type Payment = "pix" | "dinheiro" | "cartao" | "boleto";
 
+export type Role = "admin" | "vendedor";
+
 export type Seller = {
   id: string;
   name: string;
   phone: string;
+  role: Role;
+};
+
+export type Visit = {
+  id: string;
+  sellerId: string;
+  graduateId: string;
+  on: string;
+  note: string;
 };
 
 export type Graduate = {
@@ -28,7 +39,6 @@ export type Graduate = {
   city: string;
   state: string;
   notes: string;
-  nextVisit: string;
   fileName: string;
 };
 
@@ -44,7 +54,6 @@ export type GraduateDraft = {
   city: string;
   state: string;
   notes: string;
-  nextVisit: string;
 };
 
 export type SaleItem = {
@@ -84,6 +93,7 @@ export type State = {
   sellers: Seller[];
   graduates: Graduate[];
   sales: Sale[];
+  visits: Visit[];
 };
 
 export type Result<T extends object = Record<string, never>> =

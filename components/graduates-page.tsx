@@ -24,7 +24,6 @@ import {
 } from "@/components/ui/sheet";
 import { PRODUCTS } from "@/lib/catalog";
 import { saveStudentFile } from "@/lib/files";
-import { formatDay } from "@/lib/format";
 import { useStore } from "@/lib/store";
 import type { Graduate, GraduateDraft } from "@/lib/types";
 
@@ -86,7 +85,6 @@ export function GraduatesPage() {
                   </span>
                   <span className="mt-1 block text-sm text-muted-foreground">
                     {graduate.city}/{graduate.state}
-                    {graduate.nextVisit ? ` · visita ${formatDay(graduate.nextVisit)}` : ""}
                   </span>
                   <span className="mt-3 block text-sm">
                     {graduate.fileName || "Sem arquivo"}

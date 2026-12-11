@@ -113,8 +113,6 @@ export function parseGraduate(
   if (!state) return { ok: false, message: "Informe a UF com duas letras." };
   const ceremonyOn = cleanOptionalDate(input.ceremonyOn);
   if (ceremonyOn === null) return { ok: false, message: "A data da colação não está válida." };
-  const nextVisit = cleanOptionalDate(input.nextVisit);
-  if (nextVisit === null) return { ok: false, message: "A data da próxima visita não está válida." };
   return {
     ok: true,
     value: {
@@ -129,7 +127,6 @@ export function parseGraduate(
       city,
       state,
       notes: cleanText(input.notes, 400),
-      nextVisit,
     },
   };
 }

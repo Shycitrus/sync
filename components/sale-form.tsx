@@ -72,8 +72,9 @@ function SaleEditor({
 }) {
   const router = useRouter();
   const linked = state.graduates.some((graduate) => graduate.id === preset);
+  const sellers = state.sellers.filter((seller) => seller.role === "vendedor");
   const [sellerMode, setSellerMode] = useState<"lista" | "novo">("lista");
-  const [sellerId, setSellerId] = useState(state.sellers[0]?.id ?? "");
+  const [sellerId, setSellerId] = useState(sellers[0]?.id ?? "");
   const [sellerName, setSellerName] = useState("");
   const [sellerPhone, setSellerPhone] = useState("");
   const [graduateMode, setGraduateMode] = useState<"lista" | "novo">(linked ? "lista" : "novo");
@@ -184,7 +185,7 @@ function SaleEditor({
             <Choice
               value={sellerId}
               onValueChange={setSellerId}
-              options={state.sellers.map((seller) => ({ value: seller.id, label: seller.name }))}
+              options={sellers.map((seller) => ({ value: seller.id, label: seller.name }))}
             />
           </Field>
         ) : (
