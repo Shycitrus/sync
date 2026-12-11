@@ -1,5 +1,6 @@
 const DB_NAME = "prumo.formaturas.files";
 const STORE = "students";
+const PHOTOS = "photos";
 
 type RecordedFile = {
   name: string;
@@ -9,10 +10,13 @@ type RecordedFile = {
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 1);
+    const request = indexedDB.open(DB_NAME, 2);
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(STORE)) {
         request.result.createObjectStore(STORE);
+      }
+      if (!request.result.objectStoreNames.contains(PHOTOS)) {
+        request.result.createObjectStore(PHOTOS);
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -67,4 +71,49 @@ export async function downloadStudentFile(id: string, fallbackName: string): Pro
   anchor.remove();
   URL.revokeObjectURL(url);
   return "saved";
+}
+
+export async function saveMontagePhoto(montageId: string, photoId: string, blob: Blob): Promise<void> {
+  const db = await openDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(PHOTOS, "readwrite");
+      tx.objectStore(PHOTOS).put({ blob }, `${montageId}/${photoId}`);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function loadMontagePhoto(montageId: string, photoId: string): Promise<Blob | null> {
+  const db = await openDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(PHOTOS, "readonly");
+      const request = tx.objectStore(PHOTOS).get(`${montageId}/${photoId}`);
+      request.onsuccess = () => {
+        const stored = request.result as { blob?: Blob } | undefined;
+        resolve(stored?.blob ?? null);
+      };
+      request.onerror = () => reject(request.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function deleteMontagePhoto(montageId: string, photoId: string): Promise<void> {
+  const db = await openDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(PHOTOS, "readwrite");
+      tx.objectStore(PHOTOS).delete(`${montageId}/${photoId}`);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
 }

@@ -385,5 +385,6 @@ export function createSeed(today: string): State {
     graduates,
     sales,
     visits,
+    montages: [],
   };
 }

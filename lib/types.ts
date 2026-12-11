@@ -26,6 +26,27 @@ export type Visit = {
   note: string;
 };
 
+export type CanvasFormat = "30x40" | "40x30";
+export type CanvasFit = "recorte" | "escala";
+
+export type MontagePhoto = {
+  id: string;
+  name: string;
+};
+
+export type Montage = {
+  id: string;
+  saleId: string;
+  itemId: string;
+  photos: MontagePhoto[];
+  excluded: string[];
+  canvasFormat: CanvasFormat;
+  canvasFit: CanvasFit;
+  canvasPhotoId: string;
+  cropX: number;
+  cropY: number;
+};
+
 export type Graduate = {
   id: string;
   name: string;
@@ -94,6 +115,7 @@ export type State = {
   graduates: Graduate[];
   sales: Sale[];
   visits: Visit[];
+  montages: Montage[];
 };
 
 export type Result<T extends object = Record<string, never>> =

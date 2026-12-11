@@ -6,6 +6,7 @@ import { useMemo, useState, type ReactNode } from "react";
 import {
   CalendarIcon,
   FileTextIcon,
+  LayersIcon,
   LayoutDashboardIcon,
   MenuIcon,
   PenLineIcon,
@@ -50,6 +51,7 @@ const NAV: NavItem[] = [
   { href: "/vender", label: "Vender", icon: PenLineIcon },
   { href: "/vendas", label: "Contratos", icon: FileTextIcon, badge: "venda" },
   { href: "/producao", label: "Produção", icon: WorkflowIcon, badge: "fila" },
+  { href: "/montagens", label: "Montagens", icon: LayersIcon },
   { href: "/formandos", label: "Formandos", icon: UsersIcon },
 ];
 

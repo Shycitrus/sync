@@ -52,18 +52,30 @@ function blankItems(): Record<ItemKind, ItemDraft> {
 export function SaleForm() {
   const params = useSearchParams();
   const preset = params.get("formando") ?? "";
-  const { ready, state, placeSale } = useStore();
+  const { ready, state, placeSale, viewerId } = useStore();
   if (!ready || !state) return <Pending label="Abrindo a visita…" />;
-  return <SaleEditor key={preset || "nova"} state={state} preset={preset} placeSale={placeSale} />;
+  const viewer = state.sellers.find((person) => person.id === viewerId) ?? null;
+  if (!viewer || viewer.role !== "vendedor") {
+    return (
+      <PageHeader
+        eyebrow="Na casa do formando"
+        title="Nova venda"
+        description="A venda fica no login do vendedor. Entre como o vendedor para registrar."
+      />
+    );
+  }
+  return <SaleEditor key={`${viewer.id}:${preset || "nova"}`} state={state} preset={preset} sellerId={viewer.id} placeSale={placeSale} />;
 }
 
 function SaleEditor({
   state,
   preset,
+  sellerId,
   placeSale,
 }: {
   state: State;
   preset: string;
+  sellerId: string;
   placeSale: (input: PlaceSaleInput) => {
     ok: boolean;
     message: string;
@@ -72,11 +84,6 @@ function SaleEditor({
 }) {
   const router = useRouter();
   const linked = state.graduates.some((graduate) => graduate.id === preset);
-  const sellers = state.sellers.filter((seller) => seller.role === "vendedor");
-  const [sellerMode, setSellerMode] = useState<"lista" | "novo">("lista");
-  const [sellerId, setSellerId] = useState(sellers[0]?.id ?? "");
-  const [sellerName, setSellerName] = useState("");
-  const [sellerPhone, setSellerPhone] = useState("");
   const [graduateMode, setGraduateMode] = useState<"lista" | "novo">(linked ? "lista" : "novo");
   const [graduateId, setGraduateId] = useState(linked ? preset : state.graduates[0]?.id ?? "");
   const [graduate, setGraduate] = useState<GraduateDraft>(emptyGraduate());
@@ -136,7 +143,7 @@ function SaleEditor({
     }
     const result = placeSale({
       sellerId,
-      newSeller: sellerMode === "novo" ? { name: sellerName, phone: sellerPhone } : null,
+      newSeller: null,
       graduateId,
       newGraduate: graduateMode === "novo" ? graduate : null,
       deadline,
@@ -168,37 +175,8 @@ function SaleEditor({
       <PageHeader
         eyebrow="Na casa do formando"
         title="Nova venda"
-        description="Escolha quem está na visita, o formando e os itens. Um arquivo no cadastro basta para seguir, e os itens entram direto na produção."
+        description="O formando e os itens desta visita. Um arquivo no cadastro basta para seguir, e os itens entram direto na produção."
       />
-
-      <section className="space-y-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant={sellerMode === "lista" ? "default" : "outline"} onClick={() => setSellerMode("lista")}>
-            Vendedor da equipe
-          </Button>
-          <Button type="button" variant={sellerMode === "novo" ? "default" : "outline"} onClick={() => setSellerMode("novo")}>
-            Outro vendedor
-          </Button>
-        </div>
-        {sellerMode === "lista" ? (
-          <Field label="Quem está na visita">
-            <Choice
-              value={sellerId}
-              onValueChange={setSellerId}
-              options={sellers.map((seller) => ({ value: seller.id, label: seller.name }))}
-            />
-          </Field>
-        ) : (
-          <div className="grid gap-3 sm:grid-cols-2">
-            <Field label="Nome do vendedor">
-              <Input value={sellerName} onChange={(event) => setSellerName(event.target.value)} className="h-10" />
-            </Field>
-            <Field label="Telefone">
-              <Input value={sellerPhone} onChange={(event) => setSellerPhone(event.target.value)} className="h-10" inputMode="tel" />
-            </Field>
-          </div>
-        )}
-      </section>
 
       <section className="space-y-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
         <div className="flex flex-wrap gap-2">

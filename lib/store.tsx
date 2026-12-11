@@ -11,6 +11,7 @@ import {
   saveGraduate,
   scheduleVisit,
   updateContract,
+  updateMontage as writeMontage,
 } from "@/lib/ops";
 import { createSeed } from "@/lib/seed";
 import type {
@@ -18,6 +19,7 @@ import type {
   Focus,
   Graduate,
   GraduateDraft,
+  Montage,
   PlaceSaleInput,
   Result,
   Role,
@@ -66,6 +68,7 @@ function isState(value: unknown): value is State {
     !Array.isArray(candidate.graduates) ||
     !Array.isArray(candidate.sales) ||
     !Array.isArray(candidate.visits) ||
+    !Array.isArray(candidate.montages) ||
     typeof candidate.seq !== "number" ||
     typeof candidate.saleSeq !== "number"
   ) {
@@ -83,6 +86,7 @@ function isState(value: unknown): value is State {
         typeof visit.on === "string" &&
         typeof visit.note === "string",
     ) &&
+    candidate.montages.every((montage) => isMontage(montage)) &&
     candidate.sales.every(
       (sale) =>
         Boolean(sale) &&
@@ -94,6 +98,32 @@ function isState(value: unknown): value is State {
   );
 }
 
+function isMontage(value: unknown): value is Montage {
+  if (!value || typeof value !== "object") return false;
+  const item = value as Montage;
+  return (
+    typeof item.id === "string" &&
+    typeof item.saleId === "string" &&
+    typeof item.itemId === "string" &&
+    Array.isArray(item.photos) &&
+    item.photos.every((photo) => Boolean(photo) && typeof photo.id === "string" && typeof photo.name === "string") &&
+    Array.isArray(item.excluded) &&
+    item.excluded.every((id) => typeof id === "string") &&
+    (item.canvasFormat === "30x40" || item.canvasFormat === "40x30") &&
+    (item.canvasFit === "recorte" || item.canvasFit === "escala") &&
+    typeof item.canvasPhotoId === "string" &&
+    typeof item.cropX === "number" &&
+    typeof item.cropY === "number"
+  );
+}
+
+function withMontages(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const record = value as { montages?: unknown };
+  if (Array.isArray(record.montages)) return value;
+  return { ...record, montages: [] };
+}
+
 function migrate(raw: unknown): State | null {
   if (!raw || typeof raw !== "object") return null;
   const candidate = raw as {
@@ -103,6 +133,7 @@ function migrate(raw: unknown): State | null {
     graduates: Array<Graduate & { nextVisit?: string }>;
     sales: State["sales"];
     visits?: Visit[];
+    montages?: Montage[];
   };
   if (
     !Array.isArray(candidate.sellers) ||
@@ -166,6 +197,7 @@ function migrate(raw: unknown): State | null {
     graduates,
     sales: candidate.sales,
     visits,
+    montages: Array.isArray(candidate.montages) ? candidate.montages.filter((montage) => isMontage(montage)) : [],
   };
   return isState(next) ? next : null;
 }
@@ -189,7 +221,8 @@ function load(): Snapshot {
     const raw = localStorage.getItem(KEY) ?? localStorage.getItem(PREVIOUS);
     if (raw) {
       const parsed: unknown = JSON.parse(raw);
-      const migrated = isState(parsed) ? parsed : migrate(parsed);
+      const prepared = withMontages(parsed);
+      const migrated = isState(prepared) ? prepared : migrate(prepared);
       if (migrated) state = migrated;
       else {
         notice =
@@ -300,5 +333,7 @@ export function useStore() {
       run((state, today) => scheduleVisit(state, { ...input, actorId: load().viewerId ?? "" }, today)),
     cancelVisit: (visitId: string) =>
       run((state) => cancelVisit(state, { actorId: load().viewerId ?? "", visitId })),
+    updateMontage: (montage: Montage) =>
+      run((state) => writeMontage(state, { actorId: load().viewerId ?? "", montage })),
   };
 }

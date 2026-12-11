@@ -5,6 +5,7 @@ import type {
   ContractPatch,
   Graduate,
   GraduateDraft,
+  Montage,
   PlaceSaleInput,
   Result,
   Sale,
@@ -436,6 +437,53 @@ export function scheduleVisit(
       message: `Visita de ${seller.name} marcada na casa de ${graduate.name}.`,
       data: { id: visit.id },
     },
+  };
+}
+
+function clampUnit(value: number): number {
+  if (!Number.isFinite(value)) return 0.5;
+  return Math.min(1, Math.max(0, value));
+}
+
+export function updateMontage(state: State, input: { actorId: string; montage: Montage }): Outcome<{ id: string }> {
+  const actor = findSeller(state, input.actorId);
+  if (!actor) return fail(state, "Entre como vendedor ou admin para montar.");
+  const sale = findSale(state, input.montage.saleId);
+  if (!sale) return fail(state, "Contrato não encontrado.");
+  if (actor.role === "vendedor" && sale.sellerId !== actor.id) {
+    return fail(state, "Essa montagem é de outro vendedor.");
+  }
+  const item = sale.items.find((entry) => entry.id === input.montage.itemId);
+  if (!item) return fail(state, "Item não encontrado.");
+  if (item.kind !== "album" && item.kind !== "album_estojo" && item.kind !== "revista" && item.kind !== "foto_tela") {
+    return fail(state, "Esse item não entra em montagem.");
+  }
+  const photos = input.montage.photos
+    .filter((photo) => photo.id && photo.name)
+    .slice(0, 60)
+    .map((photo) => ({ id: photo.id, name: photo.name.slice(0, 120) }));
+  const ids = new Set(photos.map((photo) => photo.id));
+  const montage: Montage = {
+    id: input.montage.itemId,
+    saleId: sale.id,
+    itemId: item.id,
+    photos,
+    excluded: input.montage.excluded.filter((id) => ids.has(id)),
+    canvasFormat: input.montage.canvasFormat === "40x30" ? "40x30" : "30x40",
+    canvasFit: input.montage.canvasFit === "escala" ? "escala" : "recorte",
+    canvasPhotoId: ids.has(input.montage.canvasPhotoId) ? input.montage.canvasPhotoId : photos[0]?.id ?? "",
+    cropX: clampUnit(input.montage.cropX),
+    cropY: clampUnit(input.montage.cropY),
+  };
+  const exists = state.montages.some((entry) => entry.id === montage.id);
+  return {
+    state: {
+      ...state,
+      montages: exists
+        ? state.montages.map((entry) => (entry.id === montage.id ? montage : entry))
+        : [montage, ...state.montages],
+    },
+    result: { ok: true, message: "Montagem salva.", data: { id: montage.id } },
   };
 }
 

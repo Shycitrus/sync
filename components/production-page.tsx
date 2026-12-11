@@ -390,6 +390,11 @@ function ItemSheet({
             <Link href={`/vendas/${sale.id}`} className={buttonVariants({ variant: "outline" })}>
               Abrir contrato
             </Link>
+            {item.kind === "album" || item.kind === "album_estojo" || item.kind === "revista" || item.kind === "foto_tela" ? (
+              <Link href={`/montagens/${item.id}`} className={buttonVariants({ variant: "outline" })}>
+                Abrir montagem
+              </Link>
+            ) : null}
             <DownloadZipButton
               filename={`${sale.number}.zip`}
               prepare={() => {
