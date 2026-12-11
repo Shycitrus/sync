@@ -13,6 +13,7 @@ import {
   updateContract,
   updateMontage as writeMontage,
 } from "@/lib/ops";
+import { isMagazinePage } from "@/lib/magazine";
 import { createSeed } from "@/lib/seed";
 import type {
   ContractPatch,
@@ -113,15 +114,25 @@ function isMontage(value: unknown): value is Montage {
     (item.canvasFit === "recorte" || item.canvasFit === "escala") &&
     typeof item.canvasPhotoId === "string" &&
     typeof item.cropX === "number" &&
-    typeof item.cropY === "number"
+    typeof item.cropY === "number" &&
+    Array.isArray(item.pages) &&
+    item.pages.every((page) => isMagazinePage(page))
   );
 }
 
 function withMontages(value: unknown): unknown {
   if (!value || typeof value !== "object" || Array.isArray(value)) return value;
   const record = value as { montages?: unknown };
-  if (Array.isArray(record.montages)) return value;
-  return { ...record, montages: [] };
+  if (!Array.isArray(record.montages)) return { ...record, montages: [] };
+  return {
+    ...record,
+    montages: record.montages.map((entry) => {
+      if (!entry || typeof entry !== "object") return entry;
+      const montage = entry as Montage;
+      const pages = Array.isArray(montage.pages) ? montage.pages.filter((page) => isMagazinePage(page)) : [];
+      return { ...montage, pages };
+    }),
+  };
 }
 
 function migrate(raw: unknown): State | null {

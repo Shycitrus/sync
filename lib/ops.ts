@@ -1,10 +1,12 @@
 import { PRODUCTS, nextStage, osNumber } from "@/lib/catalog";
 import { findGraduate, findSale, findSeller } from "@/lib/lookup";
 import { saleLocked } from "@/lib/totals";
+import { isMagazinePage } from "@/lib/magazine";
 import type {
   ContractPatch,
   Graduate,
   GraduateDraft,
+  MagazinePage,
   Montage,
   PlaceSaleInput,
   Result,
@@ -445,6 +447,44 @@ function clampUnit(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
+function clip(value: string, max: number): string {
+  return value.slice(0, max);
+}
+
+function cleanPages(pages: MagazinePage[] | undefined, photoIds: Set<string>): MagazinePage[] {
+  if (!Array.isArray(pages)) return [];
+  const cleaned: MagazinePage[] = [];
+  for (const page of pages) {
+    if (!isMagazinePage(page)) continue;
+    const id = page.id.slice(0, 80);
+    if (page.kind === "capa") {
+      cleaned.push({
+        id,
+        kind: "capa",
+        title: clip(page.title, 80),
+        subtitle: clip(page.subtitle, 120),
+        line: clip(page.line, 160),
+      });
+    } else if (page.kind === "texto") {
+      cleaned.push({
+        id,
+        kind: "texto",
+        title: clip(page.title, 80),
+        body: clip(page.body, 1500),
+      });
+    } else if (photoIds.has(page.photoId)) {
+      cleaned.push({
+        id,
+        kind: "foto",
+        photoId: page.photoId,
+        caption: clip(page.caption, 180),
+      });
+    }
+    if (cleaned.length >= 32) break;
+  }
+  return cleaned;
+}
+
 export function updateMontage(state: State, input: { actorId: string; montage: Montage }): Outcome<{ id: string }> {
   const actor = findSeller(state, input.actorId);
   if (!actor) return fail(state, "Entre como vendedor ou admin para montar.");
@@ -474,6 +514,7 @@ export function updateMontage(state: State, input: { actorId: string; montage: M
     canvasPhotoId: ids.has(input.montage.canvasPhotoId) ? input.montage.canvasPhotoId : photos[0]?.id ?? "",
     cropX: clampUnit(input.montage.cropX),
     cropY: clampUnit(input.montage.cropY),
+    pages: cleanPages(input.montage.pages, ids),
   };
   const exists = state.montages.some((entry) => entry.id === montage.id);
   return {

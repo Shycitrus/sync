@@ -13,7 +13,7 @@ function mountable(kind: ItemKind): boolean {
 
 function task(kind: ItemKind): string {
   if (kind === "foto_tela") return "Foto para 30×40 ou 40×30, por recorte ou escala";
-  if (kind === "revista") return "Booklet saddle stitch";
+  if (kind === "revista") return "Capa, texto e fotos, página a página";
   return "Booklet saddle stitch e exclusão de foto";
 }
 
@@ -31,7 +31,7 @@ export function MontagesPage() {
       <PageHeader
         eyebrow="Depois da venda"
         title="Montagens"
-        description="O vendedor monta o arquivo quando quiser. Álbum e revista saem em booklet saddle stitch. A foto-tela se adapta para 30×40 ou 40×30."
+        description="O vendedor monta o arquivo quando quiser. Álbum e álbum com estojo saem em booklet saddle stitch, e dá para excluir foto. A revista é escrita página a página. A foto-tela se adapta para 30×40 ou 40×30."
       />
       {jobs.length === 0 ? (
         <p className="rounded-xl bg-card px-4 py-8 text-sm text-muted-foreground ring-1 ring-foreground/10">
@@ -44,6 +44,7 @@ export function MontagesPage() {
             const seller = findSeller(state, sale.sellerId);
             const montage = state.montages.find((entry) => entry.itemId === item.id);
             const kept = montage ? montage.photos.length - montage.excluded.length : 0;
+            const pageCount = montage?.pages.length ?? 0;
             return (
               <li key={item.id}>
                 <Link
@@ -57,7 +58,12 @@ export function MontagesPage() {
                     {sale.number} · {seller?.name ?? "Vendedor"}
                   </span>
                   <span className="mt-3 block text-sm">{task(item.kind)}</span>
-                  {montage && montage.photos.length > 0 ? (
+                  {item.kind === "revista" && pageCount > 0 ? (
+                    <span className="mt-1 block text-sm text-muted-foreground">
+                      {pageCount} página{pageCount > 1 ? "s" : ""}
+                    </span>
+                  ) : null}
+                  {item.kind !== "revista" && montage && montage.photos.length > 0 ? (
                     <span className="mt-1 block text-sm text-muted-foreground">
                       {item.kind === "foto_tela"
                         ? `${montage.photos.length} foto${montage.photos.length > 1 ? "s" : ""}`

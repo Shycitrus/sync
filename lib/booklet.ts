@@ -4,7 +4,7 @@ import { contain, padToSignature, saddleSides } from "@/lib/fit";
 const PAGE_W = 841.89;
 const PAGE_H = 595.28;
 
-async function toJpeg(blob: Blob): Promise<Uint8Array> {
+export async function imageToJpeg(blob: Blob): Promise<Uint8Array> {
   if (blob.type === "image/jpeg") return new Uint8Array(await blob.arrayBuffer());
   let bitmap: ImageBitmap;
   try {
@@ -37,7 +37,7 @@ export async function buildBooklet(pages: (Blob | null)[]): Promise<Blob> {
     padded.map(async (page) => {
       if (!page) return null;
       try {
-        return await pdf.embedJpg(await toJpeg(page));
+        return await pdf.embedJpg(await imageToJpeg(page));
       } catch (error) {
         if (error instanceof Error && error.message === "Não foi possível ler a foto.") throw error;
         throw new Error("Não foi possível ler a foto.");

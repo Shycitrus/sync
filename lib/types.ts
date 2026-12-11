@@ -34,6 +34,11 @@ export type MontagePhoto = {
   name: string;
 };
 
+export type MagazinePage =
+  | { id: string; kind: "capa"; title: string; subtitle: string; line: string }
+  | { id: string; kind: "texto"; title: string; body: string }
+  | { id: string; kind: "foto"; photoId: string; caption: string };
+
 export type Montage = {
   id: string;
   saleId: string;
@@ -45,6 +50,7 @@ export type Montage = {
   canvasPhotoId: string;
   cropX: number;
   cropY: number;
+  pages: MagazinePage[];
 };
 
 export type Graduate = {

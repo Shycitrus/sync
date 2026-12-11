@@ -5,7 +5,6 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { Field, PageHeader, Pending } from "@/components/bits";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
 import { PRODUCTS, osNumber } from "@/lib/catalog";
 import { buildBooklet } from "@/lib/booklet";
 import { padToSignature } from "@/lib/fit";
@@ -14,6 +13,7 @@ import { deleteMontagePhoto, loadMontagePhoto, loadStudentFile, saveMontagePhoto
 import { printPixels, renderFotoTela } from "@/lib/fototela";
 import { findGraduate } from "@/lib/lookup";
 import { imagesFromStudentFile } from "@/lib/photo-sources";
+import { RevistaEditor } from "@/components/revista-editor";
 import { useStore } from "@/lib/store";
 import type { CanvasFit, CanvasFormat, Montage } from "@/lib/types";
 
@@ -29,6 +29,7 @@ function blankMontage(saleId: string, itemId: string): Montage {
     canvasPhotoId: "",
     cropX: 0.5,
     cropY: 0.5,
+    pages: [],
   };
 }
 
@@ -57,12 +58,24 @@ export function MontageEditor({ itemId }: { itemId: string }) {
   const stored = state.montages.find((entry) => entry.itemId === itemId) ?? null;
   const montage = stored ?? blankMontage(job.sale.id, job.item.id);
   const graduate = findGraduate(state, job.sale.graduateId);
-  const booklet = job.item.kind === "album" || job.item.kind === "album_estojo" || job.item.kind === "revista";
+  const booklet = job.item.kind === "album" || job.item.kind === "album_estojo";
   const canvas = job.item.kind === "foto_tela";
 
   function commit(next: Montage) {
     const result = updateMontage(next);
     if (!result.ok) toast.error(result.message);
+  }
+
+  if (job.item.kind === "revista") {
+    return (
+      <RevistaEditor
+        montage={montage}
+        graduate={graduate}
+        title={`${PRODUCTS[job.item.kind].label} · ${graduate?.name ?? "Formando"}`}
+        description={`${osNumber(job.sale.number, job.item.kind)} · ${graduate?.institution || "Escola"}`}
+        commit={commit}
+      />
+    );
   }
 
   async function addFiles(list: File[]) {
@@ -194,7 +207,7 @@ function EditorBody({
 
   const included = montage.photos.filter((photo) => !montage.excluded.includes(photo.id));
   const pages = padToSignature(included.length);
-  const outsideLabel = title.startsWith("Revista") ? "Fora da revista" : "Fora do álbum";
+  const outsideLabel = "Fora do álbum";
 
   async function generateBooklet() {
     setBusy("booklet");
@@ -253,7 +266,7 @@ function EditorBody({
         <div className="flex flex-wrap gap-2">
           <label className={buttonVariants({ variant: "outline", className: "h-10 cursor-pointer px-3" })}>
             Enviar fotos
-            <Input
+            <input
               type="file"
               accept="image/jpeg,image/png,image/webp"
               multiple
