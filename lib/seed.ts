@@ -1,5 +1,6 @@
+import { sampleAccounts, sampleSellers } from "@/lib/accounts";
 import { addDays } from "@/lib/dates";
-import type { Graduate, Sale, SaleItem, Seller, State, Visit } from "@/lib/types";
+import type { Graduate, Sale, SaleItem, State, Visit } from "@/lib/types";
 
 function withFile(person: Omit<Graduate, "fileName">): Graduate {
   const slug = person.name
@@ -27,13 +28,7 @@ function item(
 export function createSeed(today: string): State {
   const day = (delta: number) => addDays(today, delta);
 
-  const sellers: Seller[] = [
-    { id: "a1", name: "Lívia Prado", phone: "(11) 97000-1001", role: "admin" },
-    { id: "a2", name: "André Vasques", phone: "(11) 97000-1002", role: "admin" },
-    { id: "v1", name: "Camila Rocha", phone: "(11) 98001-1001", role: "vendedor" },
-    { id: "v2", name: "Diego Martins", phone: "(11) 98002-1002", role: "vendedor" },
-    { id: "v3", name: "Helena Pires", phone: "(11) 98003-1003", role: "vendedor" },
-  ];
+  const sellers = sampleSellers();
 
   const graduates: Graduate[] = ([
     {
@@ -386,5 +381,6 @@ export function createSeed(today: string): State {
     sales,
     visits,
     montages: [],
+    accounts: sampleAccounts(),
   };
 }

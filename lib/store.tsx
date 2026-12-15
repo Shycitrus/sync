@@ -2,25 +2,31 @@
 
 import { useSyncExternalStore } from "react";
 import { todayStamp } from "@/lib/dates";
+import { normalizeEmail, sampleAccounts, sampleSellers } from "@/lib/accounts";
+import { freshSalt, hashPassword, passwordsMatch } from "@/lib/password";
+import { isMagazinePage } from "@/lib/magazine";
 import {
   advanceItem,
   cancelSale,
   cancelVisit,
   placeSale,
+  registerAccount,
+  replacePassword,
   returnItem,
   saveGraduate,
   scheduleVisit,
   updateContract,
   updateMontage as writeMontage,
 } from "@/lib/ops";
-import { isMagazinePage } from "@/lib/magazine";
 import { createSeed } from "@/lib/seed";
 import type {
+  Account,
   ContractPatch,
   Focus,
   Graduate,
   GraduateDraft,
   Montage,
+  MontageTemplate,
   PlaceSaleInput,
   Result,
   Role,
@@ -31,7 +37,7 @@ import type {
 
 const KEY = "prumo.formaturas.v3";
 const PREVIOUS = "prumo.formaturas.v2";
-const VIEWER = "prumo.formaturas.viewer";
+const SESSION = "prumo.formaturas.session";
 
 type Snapshot = {
   ready: boolean;
@@ -58,7 +64,7 @@ function emit() {
 }
 
 function isRole(value: unknown): value is Role {
-  return value === "admin" || value === "vendedor";
+  return value === "admin" || value === "vendedor" || value === "operador";
 }
 
 function isState(value: unknown): value is State {
@@ -70,6 +76,7 @@ function isState(value: unknown): value is State {
     !Array.isArray(candidate.sales) ||
     !Array.isArray(candidate.visits) ||
     !Array.isArray(candidate.montages) ||
+    !Array.isArray(candidate.accounts) ||
     typeof candidate.seq !== "number" ||
     typeof candidate.saleSeq !== "number"
   ) {
@@ -88,6 +95,7 @@ function isState(value: unknown): value is State {
         typeof visit.note === "string",
     ) &&
     candidate.montages.every((montage) => isMontage(montage)) &&
+    candidate.accounts.every((account) => isAccount(account)) &&
     candidate.sales.every(
       (sale) =>
         Boolean(sale) &&
@@ -116,7 +124,41 @@ function isMontage(value: unknown): value is Montage {
     typeof item.cropX === "number" &&
     typeof item.cropY === "number" &&
     Array.isArray(item.pages) &&
-    item.pages.every((page) => isMagazinePage(page))
+    item.pages.every((page) => isMagazinePage(page)) &&
+    typeof item.useTemplates === "boolean" &&
+    Array.isArray(item.templates) &&
+    item.templates.every((template) => isTemplate(template))
+  );
+}
+
+function isTemplate(value: unknown): value is MontageTemplate {
+  if (!value || typeof value !== "object") return false;
+  const template = value as MontageTemplate;
+  return (
+    typeof template.id === "string" &&
+    typeof template.name === "string" &&
+    typeof template.under === "boolean" &&
+    Array.isArray(template.slots) &&
+    template.slots.every(
+      (slot) =>
+        Boolean(slot) &&
+        typeof slot.x === "number" &&
+        typeof slot.y === "number" &&
+        typeof slot.w === "number" &&
+        typeof slot.h === "number",
+    )
+  );
+}
+
+function isAccount(value: unknown): value is Account {
+  if (!value || typeof value !== "object") return false;
+  const account = value as Account;
+  return (
+    typeof account.id === "string" &&
+    typeof account.sellerId === "string" &&
+    typeof account.email === "string" &&
+    typeof account.salt === "string" &&
+    typeof account.hash === "string"
   );
 }
 
@@ -130,9 +172,25 @@ function withMontages(value: unknown): unknown {
       if (!entry || typeof entry !== "object") return entry;
       const montage = entry as Montage;
       const pages = Array.isArray(montage.pages) ? montage.pages.filter((page) => isMagazinePage(page)) : [];
-      return { ...montage, pages };
+      const templates = Array.isArray(montage.templates) ? montage.templates.filter((template) => isTemplate(template)) : [];
+      return { ...montage, pages, templates, useTemplates: montage.useTemplates === true };
     }),
   };
+}
+
+function ensureTeam(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const record = value as State;
+  if (!Array.isArray(record.sellers)) return value;
+  const sellers = [...record.sellers];
+  for (const person of sampleSellers()) {
+    if (!sellers.some((seller) => seller.id === person.id)) sellers.push(person);
+  }
+  const accounts = Array.isArray(record.accounts) ? record.accounts.filter((account) => isAccount(account)) : [];
+  for (const account of sampleAccounts()) {
+    if (!accounts.some((item) => item.email === account.email)) accounts.push(account);
+  }
+  return { ...record, sellers, accounts };
 }
 
 function migrate(raw: unknown): State | null {
@@ -145,6 +203,7 @@ function migrate(raw: unknown): State | null {
     sales: State["sales"];
     visits?: Visit[];
     montages?: Montage[];
+    accounts?: Account[];
   };
   if (
     !Array.isArray(candidate.sellers) ||
@@ -209,18 +268,19 @@ function migrate(raw: unknown): State | null {
     sales: candidate.sales,
     visits,
     montages: Array.isArray(candidate.montages) ? candidate.montages.filter((montage) => isMontage(montage)) : [],
+    accounts: Array.isArray(candidate.accounts) ? candidate.accounts.filter((account) => isAccount(account)) : [],
   };
   return isState(next) ? next : null;
 }
 
 function readViewer(state: State): string {
   try {
-    const saved = localStorage.getItem(VIEWER);
+    const saved = localStorage.getItem(SESSION);
     if (saved && state.sellers.some((person) => person.id === saved)) return saved;
   } catch {
-    return state.sellers.find((person) => person.role === "admin")?.id ?? state.sellers[0]?.id ?? "";
+    return "";
   }
-  return state.sellers.find((person) => person.role === "admin")?.id ?? state.sellers[0]?.id ?? "";
+  return "";
 }
 
 function load(): Snapshot {
@@ -232,9 +292,11 @@ function load(): Snapshot {
     const raw = localStorage.getItem(KEY) ?? localStorage.getItem(PREVIOUS);
     if (raw) {
       const parsed: unknown = JSON.parse(raw);
-      const prepared = withMontages(parsed);
-      const migrated = isState(prepared) ? prepared : migrate(prepared);
-      if (migrated) state = migrated;
+      const packed = withMontages(parsed);
+      const prepared = ensureTeam(packed);
+      const migrated = isState(prepared) ? prepared : migrate(packed);
+      const teamed = migrated ? ensureTeam(migrated) : null;
+      if (teamed && isState(teamed)) state = teamed;
       else {
         notice =
           "Os dados salvos neste navegador estavam incompletos. Restauramos a operação de exemplo.";
@@ -323,14 +385,66 @@ export function useStore() {
       const snapshot = load();
       if (!snapshot.state?.sellers.some((person) => person.id === id)) return;
       try {
-        localStorage.setItem(VIEWER, id);
+        localStorage.setItem(SESSION, id);
       } catch {
         snapshot.notice = "Não há espaço neste navegador para guardar quem está usando.";
       }
       commit({ ...snapshot, viewerId: id });
     },
+    logout: () => {
+      try {
+        localStorage.removeItem(SESSION);
+      } catch {
+        /* the next load shows the login again */
+      }
+      commit({ ...load(), viewerId: "" });
+    },
+    login: async (email: string, password: string) => {
+      const snapshot = load();
+      const account = snapshot.state?.accounts.find((item) => item.email === normalizeEmail(email));
+      if (!account || !(await passwordsMatch(password, account.salt, account.hash))) {
+        return { ok: false as const, message: "E-mail ou senha não conferem." };
+      }
+      try {
+        localStorage.setItem(SESSION, account.sellerId);
+      } catch {
+        return { ok: false as const, message: "Não há espaço neste navegador para guardar o login." };
+      }
+      commit({ ...load(), viewerId: account.sellerId });
+      return { ok: true as const, message: "Login feito." };
+    },
+    register: async (input: { name: string; email: string; role: Role; password: string }) => {
+      if (input.password.length < 3) return { ok: false as const, message: "A senha precisa de pelo menos 3 caracteres." };
+      const salt = freshSalt();
+      const hash = await hashPassword(input.password, salt);
+      const result = run((state) => registerAccount(state, { name: input.name, email: input.email, role: input.role, salt, hash }));
+      if (result.ok && "sellerId" in result.data) {
+        try {
+          localStorage.setItem(SESSION, result.data.sellerId);
+        } catch {
+          return result;
+        }
+        commit({ ...load(), viewerId: result.data.sellerId });
+      }
+      return result;
+    },
+    resetPassword: async (email: string, password: string) => {
+      if (password.length < 3) return { ok: false as const, message: "A senha precisa de pelo menos 3 caracteres." };
+      const salt = freshSalt();
+      const hash = await hashPassword(password, salt);
+      return run((state) => replacePassword(state, { email, salt, hash }));
+    },
     placeSale: (input: PlaceSaleInput) =>
-      run((state, today) => placeSale(state, input, today)),
+      run((state, today) => {
+        const actor = state.sellers.find((person) => person.id === load().viewerId);
+        if (!actor || (actor.role !== "admin" && actor.role !== "vendedor")) {
+          return {
+            state,
+            result: { ok: false as const, message: "Entre com o login de vendedor ou admin para registrar a venda." },
+          };
+        }
+        return placeSale(state, { ...input, sellerId: actor.id, newSeller: null }, today);
+      }),
     updateContract: (saleId: string, patch: ContractPatch) =>
       run((state) => updateContract(state, saleId, patch)),
     advanceItem: (saleId: string, itemId: string, tracking?: string) =>

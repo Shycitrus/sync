@@ -6,11 +6,11 @@ Os formandos e as vendas de exemplo são da carteira da Prumo Formaturas, em Sã
 
 ## O fluxo
 
-1. **Visita.** O admin marca a visita em **Visitas**. Ela aparece só no perfil daquele vendedor. Na casa, o vendedor entra no próprio login e abre **Vender**.
+1. **Login.** Admin, vendedor e operador entram com e-mail e senha. O cadastro cria a conta, e a senha pode ser redefinida. O admin vê tudo. O vendedor vê vender, contratos, formandos e só as próprias visitas. O operador vê montagens, produção e formandos.
 2. **Arquivo.** Um arquivo no cadastro basta para seguir. Arquivo digital é só uma caixinha, sem segundo envio.
 3. **Contrato.** O Prumo abre o contrato preenchido. Dá para completar prazo, combinação, assinatura e, se quiser, um link do Dropbox.
-4. **Produção.** Os itens novos entram na produção já com o arquivo do cadastro. A fila separa por mês. Álbum e álbum com estojo ficam verdes dentro do prazo de 3 meses, amarelos quando o prazo se aproxima e vermelhos depois dele. Dá para filtrar por escola, mês, A–Z, mais antigo e mais novo.
-5. **Montagem.** Em **Montagens**, álbum e álbum com estojo geram um booklet saddle stitch, e dá para excluir foto. A revista é montada página a página, com capa, texto e fotos. A foto-tela se adapta para 30×40 ou 40×30, por recorte ou escala.
+4. **Produção.** Os itens novos entram na produção já com o arquivo do cadastro. Dá para filtrar por escola, ano, mês, contrato, formando e item. A planilha traz finalizado, pendente e atrasado, este depois de 3 meses da venda.
+5. **Montagem.** Revista, álbum e diploma. A revista pode diagramar as fotos no espaço vazio de um ZIP de templates, e essa opção liga e desliga. O álbum sai em booklet saddle stitch. A produção gera uma planilha com finalizado, pendente e atrasado.
 6. **Conferência.** Se o material falhar, volta para produção com o motivo.
 7. **Envio.** Depois da conferência, o item sai com rastreio e pode ser marcado como entregue.
 

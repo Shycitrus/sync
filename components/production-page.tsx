@@ -18,7 +18,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { albumPace, albumPaceClass, albumPaceLabel, isAlbum } from "@/lib/album";
-import { BOARD_STAGES, PRODUCTS, STAGES, isStage, osNumber } from "@/lib/catalog";
+import { BOARD_STAGES, PRODUCT_ORDER, PRODUCTS, STAGES, isStage, osNumber } from "@/lib/catalog";
+import { buildSheet, sheetStatus } from "@/lib/sheet";
 import { todayStamp } from "@/lib/dates";
 import { downloadStudentFile } from "@/lib/files";
 import { formatDay, formatMonth } from "@/lib/format";
@@ -60,26 +61,71 @@ export function ProductionPage() {
   const { ready, state } = useStore();
   const [stage, setStage] = useState<Stage>(initial);
   const [school, setSchool] = useState("todas");
+  const [year, setYear] = useState("todos");
   const [month, setMonth] = useState("todos");
+  const [contract, setContract] = useState("");
+  const [person, setPerson] = useState("");
+  const [itemKind, setItemKind] = useState("todos");
   const [sort, setSort] = useState<SortKey>("novo");
   const [openId, setOpenId] = useState<string | null>(null);
   if (!ready || !state) return <Pending />;
+  const current = state;
 
   const today = todayStamp();
   const cards: Card[] = state.sales.flatMap((sale) => sale.items.map((item) => ({ sale, item })));
-  const inStage = cards.filter((card) => card.item.stage === stage);
-  const schools = [...new Set(inStage.map((card) => findGraduate(state, card.sale.graduateId)?.institution ?? ""))]
+  const schools = [...new Set(cards.map((card) => findGraduate(current, card.sale.graduateId)?.institution ?? ""))]
     .filter(Boolean)
     .sort((a, b) => a.localeCompare(b, "pt-BR"));
-  const months = [...new Set(inStage.map((card) => monthKey(card.sale.createdOn)))].sort();
+  const years = [...new Set(cards.map((card) => card.sale.createdOn.slice(0, 4)))].sort();
+  const months = [...new Set(cards.map((card) => monthKey(card.sale.createdOn)))]
+    .filter((value) => year === "todos" || value.startsWith(year))
+    .sort();
   const schoolValue = school === "todas" || schools.includes(school) ? school : "todas";
+  const yearValue = year === "todos" || years.includes(year) ? year : "todos";
   const monthValue = month === "todos" || months.includes(month) ? month : "todos";
-  const visible = inStage.filter((card) => {
-    const graduate = findGraduate(state, card.sale.graduateId);
+  const contractQuery = contract.trim().toLocaleLowerCase("pt-BR");
+  const personQuery = person.trim().toLocaleLowerCase("pt-BR");
+  function matches(card: Card): boolean {
+    const graduate = findGraduate(current, card.sale.graduateId);
     if (schoolValue !== "todas" && graduate?.institution !== schoolValue) return false;
+    if (yearValue !== "todos" && !card.sale.createdOn.startsWith(yearValue)) return false;
     if (monthValue !== "todos" && monthKey(card.sale.createdOn) !== monthValue) return false;
+    if (contractQuery && !card.sale.number.toLocaleLowerCase("pt-BR").includes(contractQuery)) return false;
+    if (personQuery && !(graduate?.name ?? "").toLocaleLowerCase("pt-BR").includes(personQuery)) return false;
+    if (itemKind !== "todos" && card.item.kind !== itemKind) return false;
     return true;
-  });
+  }
+  const filtered = cards.filter((card) => matches(card));
+  const inStage = filtered.filter((card) => card.item.stage === stage);
+  const visible = inStage;
+
+  function exportSheet() {
+    const rows = [
+      ["Formando", "Escola", "Contrato", "Item", "Mês", "Ano", "Status", "Etapa"],
+      ...filtered.map((card) => {
+        const graduate = findGraduate(current, card.sale.graduateId);
+        return [
+          graduate?.name ?? "",
+          graduate?.institution ?? "",
+          card.sale.number,
+          PRODUCTS[card.item.kind].label,
+          formatMonth(card.sale.createdOn),
+          card.sale.createdOn.slice(0, 4),
+          sheetStatus(card.sale.createdOn, card.item.stage, today),
+          STAGES[card.item.stage].label,
+        ];
+      }),
+    ];
+    const blob = new Blob([buildSheet(rows)], { type: "text/csv;charset=utf-8" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = "producao.csv";
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
+  }
   const buckets = new Map<string, Card[]>();
   for (const card of visible) {
     const key = monthKey(card.sale.createdOn);
@@ -100,7 +146,12 @@ export function ProductionPage() {
       <PageHeader
         eyebrow="Fila"
         title="Produção"
-        description="Os itens ficam separados pelo mês da venda. O álbum e o álbum com estojo mudam de cor conforme o prazo de 3 meses."
+        description="Filtre por escola, contrato, formando, item, mês ou ano. A planilha marca finalizado, pendente ou atrasado depois de 3 meses da venda."
+        actions={
+          <Button type="button" variant="outline" onClick={exportSheet}>
+            Gerar planilha
+          </Button>
+        }
       />
 
       <div className="flex gap-2 overflow-x-auto">
@@ -112,12 +163,12 @@ export function ProductionPage() {
             onClick={() => setStage(item)}
           >
             {STAGES[item].label}
-            <span className="tabular-nums">{cards.filter((card) => card.item.stage === item).length}</span>
+            <span className="tabular-nums">{filtered.filter((card) => card.item.stage === item).length}</span>
           </Button>
         ))}
       </div>
 
-      <div className="grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:grid-cols-2">
+      <div className="grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Escola">
           <Choice
             value={schoolValue}
@@ -125,6 +176,16 @@ export function ProductionPage() {
             options={[
               { value: "todas", label: "Todas as escolas" },
               ...schools.map((name) => ({ value: name, label: name })),
+            ]}
+          />
+        </Field>
+        <Field label="Ano">
+          <Choice
+            value={yearValue}
+            onValueChange={setYear}
+            options={[
+              { value: "todos", label: "Todos os anos" },
+              ...years.map((value) => ({ value, label: value })),
             ]}
           />
         </Field>
@@ -138,7 +199,23 @@ export function ProductionPage() {
             ]}
           />
         </Field>
-        <div className="flex flex-wrap gap-2 sm:col-span-2">
+        <Field label="Número do contrato">
+          <Input value={contract} onChange={(event) => setContract(event.target.value)} placeholder="CT-1041" className="h-10" />
+        </Field>
+        <Field label="Nome do formando">
+          <Input value={person} onChange={(event) => setPerson(event.target.value)} placeholder="Marina Duarte" className="h-10" />
+        </Field>
+        <Field label="Item vendido">
+          <Choice
+            value={itemKind}
+            onValueChange={setItemKind}
+            options={[
+              { value: "todos", label: "Todos os itens" },
+              ...PRODUCT_ORDER.map((kind) => ({ value: kind, label: PRODUCTS[kind].label })),
+            ]}
+          />
+        </Field>
+        <div className="flex flex-wrap gap-2 sm:col-span-2 lg:col-span-3">
           {SORTS.map((option) => (
             <Button
               key={option.id}
@@ -178,7 +255,7 @@ export function ProductionPage() {
               <h2 className="text-sm font-medium">{formatMonth(`${group.key}-01`)}</h2>
               <ul className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
                 {group.cards.map((card) => {
-                  const graduate = findGraduate(state, card.sale.graduateId);
+                  const graduate = findGraduate(current, card.sale.graduateId);
                   const album = isAlbum(card.item.kind);
                   const pace = album ? albumPace(card.sale.createdOn, today) : null;
                   return (
@@ -390,7 +467,7 @@ function ItemSheet({
             <Link href={`/vendas/${sale.id}`} className={buttonVariants({ variant: "outline" })}>
               Abrir contrato
             </Link>
-            {item.kind === "album" || item.kind === "album_estojo" || item.kind === "revista" || item.kind === "foto_tela" ? (
+            {item.kind === "album" || item.kind === "album_estojo" || item.kind === "revista" || item.kind === "diploma" ? (
               <Link href={`/montagens/${item.id}`} className={buttonVariants({ variant: "outline" })}>
                 Abrir montagem
               </Link>

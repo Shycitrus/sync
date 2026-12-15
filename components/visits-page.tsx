@@ -1,13 +1,12 @@
 "use client";
 
 import { useState } from "react";
-import Link from "next/link";
 import { useSearchParams } from "next/navigation";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { Field, PageHeader, Pending } from "@/components/bits";
 import { VisitList } from "@/components/visit-list";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { todayStamp } from "@/lib/dates";
@@ -19,48 +18,40 @@ export function VisitsPage() {
   const { ready, state, viewerId } = useStore();
   if (!ready || !state) return <Pending />;
   const viewer = state.sellers.find((person) => person.id === viewerId) ?? null;
-  if (viewer?.role !== "admin") {
-    return (
-      <div className="space-y-4">
-        <PageHeader
-          eyebrow="Agenda"
-          title="Visitas"
-          description="Quem marca e vê todas as visitas é o admin. O vendedor vê as dele no próprio perfil."
-        />
-        {viewer?.role === "vendedor" ? (
-          <Link href={`/vendedores/${viewer.id}`} className={buttonVariants({ className: "h-10 px-3" })}>
-            Abrir meu perfil
-          </Link>
-        ) : null}
-      </div>
-    );
+  if (viewer?.role !== "admin" && viewer?.role !== "vendedor") {
+    return <p className="text-sm text-muted-foreground">As visitas ficam com o vendedor e com o admin.</p>;
   }
   const today = todayStamp();
-  const upcoming = state.visits.filter((visit) => visit.on >= today);
+  const own = viewer.role === "vendedor";
+  const upcoming = state.visits.filter((visit) => visit.on >= today && (!own || visit.sellerId === viewer.id));
 
   return (
     <div className="space-y-8">
       <PageHeader
-        eyebrow="Admin"
+        eyebrow={own ? "Minha agenda" : "Admin"}
         title="Visitas"
-        description="Marque quem vai na casa do formando. A visita aparece no perfil desse vendedor, e aqui fica a agenda inteira."
+        description={
+          own
+            ? "As visitas deste login ficam só aqui. Outro vendedor não vê esta agenda."
+            : "A agenda inteira fica com o admin. Cada vendedor vê apenas as visitas do próprio login."
+        }
       />
-      <ScheduleForm key={preset || "nova"} preset={preset} />
+      <ScheduleForm key={`${viewer.id}:${preset || "nova"}`} preset={own ? viewer.id : preset} lockedSeller={own} />
       <section className="space-y-3">
         <h2 className="text-sm font-medium">O que está marcado</h2>
         <VisitList
           visits={upcoming}
-          showSeller
-          canSell={false}
+          showSeller={!own}
+          canSell={own}
           canCancel
-          empty="Nenhuma visita marcada. Escolha o vendedor, o formando e o dia."
+          empty={own ? "Nenhuma visita marcada no seu login." : "Nenhuma visita marcada. Escolha o vendedor, o formando e o dia."}
         />
       </section>
     </div>
   );
 }
 
-function ScheduleForm({ preset }: { preset: string }) {
+function ScheduleForm({ preset, lockedSeller }: { preset: string; lockedSeller: boolean }) {
   const { state, scheduleVisit } = useStore();
   const sellers = state?.sellers.filter((person) => person.role === "vendedor") ?? [];
   const graduates = state?.graduates ?? [];
@@ -86,13 +77,15 @@ function ScheduleForm({ preset }: { preset: string }) {
         toast.success(result.message);
       }}
     >
-      <Field label="Vendedor">
-        <Choice
-          value={sellerId}
-          onValueChange={setSellerId}
-          options={sellers.map((seller) => ({ value: seller.id, label: seller.name }))}
-        />
-      </Field>
+      {lockedSeller ? null : (
+        <Field label="Vendedor">
+          <Choice
+            value={sellerId}
+            onValueChange={setSellerId}
+            options={sellers.map((seller) => ({ value: seller.id, label: seller.name }))}
+          />
+        </Field>
+      )}
       <Field label="Formando">
         <Choice
           value={graduateId}

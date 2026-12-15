@@ -1,9 +1,13 @@
 "use client";
 
+import { useState } from "react";
 import Link from "next/link";
-import { PageHeader, Pending } from "@/components/bits";
+import { toast } from "sonner";
+import { ROLE_LABEL } from "@/lib/accounts";
+import { Field, PageHeader, Pending } from "@/components/bits";
 import { VisitList } from "@/components/visit-list";
-import { buttonVariants } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { todayStamp } from "@/lib/dates";
 import { findGraduate, findSeller } from "@/lib/lookup";
 import { useStore } from "@/lib/store";
@@ -86,7 +90,7 @@ export function SellersPage() {
       <PageHeader
         eyebrow="Equipe"
         title="Vendedores"
-        description="Cada perfil mostra só as visitas daquele vendedor. A marcação fica com o admin."
+        description="Cada vendedor vê só as próprias visitas. Aqui o admin vê a equipe e redefine a senha de uma conta."
       />
       <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
         {sellers.map((seller) => {
@@ -107,6 +111,70 @@ export function SellersPage() {
           );
         })}
       </ul>
+      <PasswordReset accounts={state.accounts} sellers={state.sellers} />
     </div>
+  );
+}
+
+function PasswordReset({
+  accounts,
+  sellers,
+}: {
+  accounts: { email: string; sellerId: string }[];
+  sellers: { id: string; name: string; role: "admin" | "vendedor" | "operador" }[];
+}) {
+  const { resetPassword } = useStore();
+  const [email, setEmail] = useState(accounts[0]?.email ?? "");
+  const [password, setPassword] = useState("");
+  const [error, setError] = useState("");
+
+  return (
+    <form
+      className="grid max-w-xl gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10"
+      onSubmit={(event) => {
+        event.preventDefault();
+        void (async () => {
+          const result = await resetPassword(email, password);
+          if (!result.ok) {
+            setError(result.message);
+            return;
+          }
+          setError("");
+          setPassword("");
+          toast.success(result.message);
+        })();
+      }}
+    >
+      <h2 className="text-sm font-medium">Redefinir senha</h2>
+      <Field label="Conta">
+        <select
+          value={email}
+          onChange={(event) => setEmail(event.target.value)}
+          className="h-10 w-full rounded-lg border border-input bg-transparent px-2.5 text-sm"
+        >
+          {accounts.map((account) => {
+            const person = sellers.find((seller) => seller.id === account.sellerId);
+            return (
+              <option key={account.email} value={account.email}>
+                {person?.name ?? account.email} · {person ? ROLE_LABEL[person.role] : "Conta"} · {account.email}
+              </option>
+            );
+          })}
+        </select>
+      </Field>
+      <Field label="Nova senha">
+        <Input type="password" value={password} onChange={(event) => setPassword(event.target.value)} className="h-10" />
+      </Field>
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <div>
+        <Button type="submit" className="h-10 px-3">
+          Salvar senha
+        </Button>
+      </div>
+    </form>
   );
 }

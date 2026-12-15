@@ -7,7 +7,8 @@ import { Field, PageHeader } from "@/components/bits";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
-import { deleteMontagePhoto, loadMontagePhoto, saveMontagePhoto } from "@/lib/files";
+import { buildTemplatedRevista, templatesFromZip } from "@/lib/compose";
+import { deleteMontagePhoto, loadMontagePhoto, loadMontageTemplate, saveMontagePhoto, saveMontageTemplate } from "@/lib/files";
 import { coverDraft } from "@/lib/magazine";
 import { buildRevista } from "@/lib/revista";
 import type { Graduate, MagazinePage, Montage } from "@/lib/types";
@@ -142,9 +143,27 @@ export function RevistaEditor({
   async function generate() {
     setBusy("revista");
     try {
-      const file = await buildRevista(pages, (photoId) => loadMontagePhoto(montage.id, photoId));
+      const file = montage.useTemplates
+        ? await (async () => {
+            if (montage.templates.length === 0) throw new Error("Envie o ZIP com os templates.");
+            const photos: Blob[] = [];
+            for (const page of pages) {
+              if (page.kind !== "foto") continue;
+              const blob = await loadMontagePhoto(montage.id, page.photoId);
+              if (!blob) throw new Error("Faltou uma foto da revista. Envie de novo.");
+              photos.push(blob);
+            }
+            const templates = [];
+            for (const template of montage.templates) {
+              const blob = await loadMontageTemplate(montage.id, template.id);
+              if (!blob) throw new Error(`Faltou o template ${template.name}. Envie o ZIP de novo.`);
+              templates.push({ template, blob });
+            }
+            return buildTemplatedRevista(templates, photos);
+          })()
+        : await buildRevista(pages, (photoId) => loadMontagePhoto(montage.id, photoId));
       download(file, `revista-${fileSlug(graduate?.name || "formatura")}.pdf`);
-      toast.success("Revista gerada.");
+      toast.success(montage.useTemplates ? "Revista diagramada nos templates." : "Revista gerada.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível gerar a revista.");
     } finally {
@@ -164,6 +183,70 @@ export function RevistaEditor({
           </Link>
         }
       />
+
+      <section className="space-y-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+        <h2 className="text-sm font-medium">Diagramação</h2>
+        <p className="text-sm text-muted-foreground">
+          Com os templates ligados, as fotos entram no espaço vazio de cada página do ZIP. Desligado, a revista segue em capa, texto e fotos.
+        </p>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" variant={montage.useTemplates ? "outline" : "default"} onClick={() => commit({ ...montage, useTemplates: false })}>
+            Sem template
+          </Button>
+          <Button type="button" variant={montage.useTemplates ? "default" : "outline"} onClick={() => commit({ ...montage, useTemplates: true })}>
+            Usar templates
+          </Button>
+        </div>
+        {montage.useTemplates ? (
+          <div className="space-y-3">
+            <label className={buttonVariants({ variant: "outline", className: "h-10 cursor-pointer px-3" })}>
+              Enviar ZIP de templates
+              <input
+                type="file"
+                accept=".zip,application/zip"
+                className="sr-only"
+                onChange={(event) => {
+                  const file = event.target.files?.[0];
+                  event.target.value = "";
+                  if (!file) return;
+                  void (async () => {
+                    setBusy("zip");
+                    try {
+                      const found = await templatesFromZip(file);
+                      const templates = [];
+                      for (const item of found) {
+                        const id = crypto.randomUUID();
+                        await saveMontageTemplate(montage.id, id, item.blob);
+                        templates.push({ id, ...item.template });
+                      }
+                      commit({ ...montage, useTemplates: true, templates });
+                      toast.success(`${templates.length} template${templates.length > 1 ? "s" : ""} na revista.`);
+                    } catch (error) {
+                      toast.error(error instanceof Error ? error.message : "Não foi possível ler o ZIP.");
+                    } finally {
+                      setBusy("");
+                    }
+                  })();
+                }}
+              />
+            </label>
+            {montage.templates.length === 0 ? (
+              <p className="text-sm text-muted-foreground">
+                O ZIP ainda não entrou. Cada template em PNG deixa a foto no transparente, ou na área magenta.
+              </p>
+            ) : (
+              <ul className="space-y-1 text-sm">
+                {montage.templates.map((template) => (
+                  <li key={template.id}>
+                    {template.name} · {template.slots.length} espaço{template.slots.length > 1 ? "s" : ""} vazio
+                    {template.slots.length > 1 ? "s" : ""}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        ) : null}
+      </section>
 
       <section className="space-y-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
         <h2 className="text-sm font-medium">Revista do zero</h2>

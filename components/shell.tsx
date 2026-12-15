@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import {
   CalendarIcon,
   FileTextIcon,
@@ -18,7 +18,9 @@ import {
   XIcon,
 } from "lucide-react";
 import { toast } from "sonner";
-import { Choice } from "@/components/choice";
+import { AuthScreen } from "@/components/auth-screen";
+import { ROLE_LABEL } from "@/lib/accounts";
+import { canOpen, homeFor } from "@/lib/access";
 import { STUDIO } from "@/lib/catalog";
 import { todayStamp } from "@/lib/dates";
 import { findGraduate } from "@/lib/lookup";
@@ -55,7 +57,7 @@ const NAV: NavItem[] = [
   { href: "/formandos", label: "Formandos", icon: UsersIcon },
 ];
 
-function navFor(role: Role | null, selfId: string): NavItem[] {
+function navFor(role: Role): NavItem[] {
   if (role === "admin") {
     return [
       ...NAV,
@@ -63,10 +65,19 @@ function navFor(role: Role | null, selfId: string): NavItem[] {
       { href: "/vendedores", label: "Vendedores", icon: UserRoundIcon },
     ];
   }
-  if (role === "vendedor" && selfId) {
-    return [...NAV, { href: `/vendedores/${selfId}`, label: "Meu perfil", icon: UserRoundIcon }];
+  if (role === "vendedor") {
+    return [
+      { href: "/vender", label: "Vender", icon: PenLineIcon },
+      { href: "/vendas", label: "Contratos", icon: FileTextIcon, badge: "venda" },
+      { href: "/formandos", label: "Formandos", icon: UsersIcon },
+      { href: "/visitas", label: "Visitas", icon: CalendarIcon, badge: "visitas" },
+    ];
   }
-  return NAV;
+  return [
+    { href: "/montagens", label: "Montagens", icon: LayersIcon },
+    { href: "/producao", label: "Produção", icon: WorkflowIcon, badge: "fila" },
+    { href: "/formandos", label: "Formandos", icon: UsersIcon },
+  ];
 }
 
 function Mark({ className }: { className?: string }) {
@@ -163,22 +174,31 @@ function StoreFoot({ onReset }: { onReset: () => void }) {
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { state, notice, dismissNotice, setFocus, reset, viewerId, setViewer } = useStore();
+  const { state, notice, dismissNotice, setFocus, reset, viewerId, logout } = useStore();
   const [menu, setMenu] = useState(false);
   const [query, setQuery] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
 
   const viewer = state?.sellers.find((person) => person.id === viewerId) ?? null;
-  const nav = navFor(viewer?.role ?? null, viewer?.id ?? "");
+  const nav = viewer ? navFor(viewer.role) : [];
+  useEffect(() => {
+    if (!viewer) return;
+    if (!canOpen(viewer.role, pathname)) router.replace(homeFor(viewer.role));
+  }, [pathname, router, viewer]);
   const badges = useMemo(() => {
     const today = todayStamp();
-    const items = state?.sales.flatMap((sale) => sale.items) ?? [];
+    const sales = state?.sales.filter((sale) => viewer?.role !== "vendedor" || sale.sellerId === viewer.id) ?? [];
+    const items = sales.flatMap((sale) => sale.items);
+    const visits =
+      state?.visits.filter(
+        (visit) => visit.on >= today && (viewer?.role === "admin" || visit.sellerId === viewer?.id),
+      ) ?? [];
     return {
       venda: items.filter((item) => item.stage === "venda").length,
       fila: items.filter((item) => item.stage === "producao" || item.stage === "conferencia" || item.stage === "envio").length,
-      visitas: state?.visits.filter((visit) => visit.on >= today).length ?? 0,
+      visitas: visits.length,
     };
-  }, [state]);
+  }, [state, viewer]);
 
   const hits = useMemo(() => {
     if (!state) return [];
@@ -197,6 +217,8 @@ export function Shell({ children }: { children: ReactNode }) {
       });
     }
     for (const sale of state.sales) {
+      if (viewer?.role === "vendedor" && sale.sellerId !== viewer.id) continue;
+      if (viewer?.role === "operador") continue;
       const graduate = findGraduate(state, sale.graduateId);
       const hay = `${sale.number} ${graduate?.name ?? ""}`.toLocaleLowerCase("pt-BR");
       if (!hay.includes(term)) continue;
@@ -209,13 +231,16 @@ export function Shell({ children }: { children: ReactNode }) {
       });
     }
     return found.slice(0, 8);
-  }, [query, state]);
+  }, [query, state, viewer]);
 
   function openHit(hit: (typeof hits)[number]) {
     setFocus(hit.focus);
     setQuery("");
     router.push(hit.href);
   }
+
+  if (!state) return <div className="min-h-svh bg-background" />;
+  if (!viewer) return <AuthScreen />;
 
   return (
     <div className="min-h-svh bg-background text-foreground">
@@ -245,20 +270,13 @@ export function Shell({ children }: { children: ReactNode }) {
             <Button variant="ghost" size="icon" className="lg:hidden" onClick={() => setMenu(true)} aria-label="Abrir menu">
               <MenuIcon />
             </Button>
-            {state && viewerId ? (
-              <label className="w-36 shrink-0 sm:w-52">
-                <span className="sr-only">Entrar como</span>
-                <Choice
-                  label="Entrar como"
-                  value={viewerId}
-                  onValueChange={setViewer}
-                  options={state.sellers.map((person) => ({
-                    value: person.id,
-                    label: person.role === "admin" ? `${person.name} · admin` : person.name,
-                  }))}
-                />
-              </label>
-            ) : null}
+            <div className="flex shrink-0 items-center gap-2">
+              <span className="max-w-28 truncate text-sm sm:max-w-none">{viewer.name}</span>
+              <span className="hidden text-xs text-muted-foreground sm:inline">{ROLE_LABEL[viewer.role]}</span>
+              <Button type="button" variant="outline" size="sm" onClick={() => logout()}>
+                Sair
+              </Button>
+            </div>
             <div className="relative min-w-0 flex-1">
               <SearchIcon className="pointer-events-none absolute top-1/2 left-2.5 size-4 -translate-y-1/2 text-muted-foreground" />
               <Input
@@ -305,7 +323,9 @@ export function Shell({ children }: { children: ReactNode }) {
             </div>
           ) : null}
         </header>
-        <main className="mx-auto w-full min-w-0 max-w-7xl px-4 py-6 sm:px-6">{children}</main>
+        <main className="mx-auto w-full min-w-0 max-w-7xl px-4 py-6 sm:px-6">
+          {canOpen(viewer.role, pathname) ? children : null}
+        </main>
       </div>
 
       <Dialog open={confirmReset} onOpenChange={setConfirmReset}>

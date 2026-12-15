@@ -53,6 +53,15 @@ export function ContractPage({ saleId }: { saleId: string }) {
   const store = useStore();
   if (!store.ready || !store.state) return <Pending label="Abrindo o contrato…" />;
   const sale = store.state.sales.find((item) => item.id === saleId) ?? null;
+  const viewer = store.state.sellers.find((person) => person.id === store.viewerId) ?? null;
+  if (sale && viewer?.role === "vendedor" && sale.sellerId !== viewer.id) {
+    return (
+      <div className="mx-auto max-w-lg py-16">
+        <h1 className="text-2xl font-semibold tracking-tight">Esse contrato é de outro vendedor</h1>
+        <p className="mt-2 text-sm text-muted-foreground">A lista deste login mostra só as vendas de quem entrou.</p>
+      </div>
+    );
+  }
   if (!sale) {
     return (
       <div className="mx-auto max-w-lg py-16">

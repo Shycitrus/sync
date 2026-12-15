@@ -55,12 +55,12 @@ export function SaleForm() {
   const { ready, state, placeSale, viewerId } = useStore();
   if (!ready || !state) return <Pending label="Abrindo a visita…" />;
   const viewer = state.sellers.find((person) => person.id === viewerId) ?? null;
-  if (!viewer || viewer.role !== "vendedor") {
+  if (!viewer || (viewer.role !== "vendedor" && viewer.role !== "admin")) {
     return (
       <PageHeader
         eyebrow="Na casa do formando"
         title="Nova venda"
-        description="A venda fica no login do vendedor. Entre como o vendedor para registrar."
+        description="A venda fica no login de vendedor ou admin. Entre com um desses logins para registrar."
       />
     );
   }

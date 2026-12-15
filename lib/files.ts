@@ -1,6 +1,7 @@
 const DB_NAME = "prumo.formaturas.files";
 const STORE = "students";
 const PHOTOS = "photos";
+const TEMPLATES = "templates";
 
 type RecordedFile = {
   name: string;
@@ -10,13 +11,16 @@ type RecordedFile = {
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
-    const request = indexedDB.open(DB_NAME, 2);
+    const request = indexedDB.open(DB_NAME, 3);
     request.onupgradeneeded = () => {
       if (!request.result.objectStoreNames.contains(STORE)) {
         request.result.createObjectStore(STORE);
       }
       if (!request.result.objectStoreNames.contains(PHOTOS)) {
         request.result.createObjectStore(PHOTOS);
+      }
+      if (!request.result.objectStoreNames.contains(TEMPLATES)) {
+        request.result.createObjectStore(TEMPLATES);
       }
     };
     request.onsuccess = () => resolve(request.result);
@@ -96,6 +100,37 @@ export async function loadMontagePhoto(montageId: string, photoId: string): Prom
       request.onsuccess = () => {
         const stored = request.result as { blob?: Blob } | undefined;
         resolve(stored?.blob ?? null);
+      };
+      request.onerror = () => reject(request.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function saveMontageTemplate(montageId: string, templateId: string, blob: Blob): Promise<void> {
+  const db = await openDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(TEMPLATES, "readwrite");
+      tx.objectStore(TEMPLATES).put({ blob }, `${montageId}/${templateId}`);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function loadMontageTemplate(montageId: string, templateId: string): Promise<Blob | null> {
+  const db = await openDb();
+  try {
+    return await new Promise((resolve, reject) => {
+      const tx = db.transaction(TEMPLATES, "readonly");
+      const request = tx.objectStore(TEMPLATES).get(`${montageId}/${templateId}`);
+      request.onsuccess = () => {
+        const row = request.result as { blob?: Blob } | undefined;
+        resolve(row?.blob ?? null);
       };
       request.onerror = () => reject(request.error);
     });

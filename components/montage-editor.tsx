@@ -13,6 +13,7 @@ import { deleteMontagePhoto, loadMontagePhoto, loadStudentFile, saveMontagePhoto
 import { printPixels, renderFotoTela } from "@/lib/fototela";
 import { findGraduate } from "@/lib/lookup";
 import { imagesFromStudentFile } from "@/lib/photo-sources";
+import { DiplomaEditor } from "@/components/diploma-editor";
 import { RevistaEditor } from "@/components/revista-editor";
 import { useStore } from "@/lib/store";
 import type { CanvasFit, CanvasFormat, Montage } from "@/lib/types";
@@ -30,6 +31,8 @@ function blankMontage(saleId: string, itemId: string): Montage {
     cropX: 0.5,
     cropY: 0.5,
     pages: [],
+    useTemplates: false,
+    templates: [],
   };
 }
 
@@ -66,16 +69,13 @@ export function MontageEditor({ itemId }: { itemId: string }) {
     if (!result.ok) toast.error(result.message);
   }
 
+  const heading = `${PRODUCTS[job.item.kind].label} · ${graduate?.name ?? "Formando"}`;
+  const detail = `${osNumber(job.sale.number, job.item.kind)} · ${graduate?.institution || "Escola"}`;
   if (job.item.kind === "revista") {
-    return (
-      <RevistaEditor
-        montage={montage}
-        graduate={graduate}
-        title={`${PRODUCTS[job.item.kind].label} · ${graduate?.name ?? "Formando"}`}
-        description={`${osNumber(job.sale.number, job.item.kind)} · ${graduate?.institution || "Escola"}`}
-        commit={commit}
-      />
-    );
+    return <RevistaEditor montage={montage} graduate={graduate} title={heading} description={detail} commit={commit} />;
+  }
+  if (job.item.kind === "diploma") {
+    return <DiplomaEditor montage={montage} graduate={graduate} title={heading} description={detail} commit={commit} />;
   }
 
   async function addFiles(list: File[]) {

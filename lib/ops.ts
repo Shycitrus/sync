@@ -1,15 +1,19 @@
 import { PRODUCTS, nextStage, osNumber } from "@/lib/catalog";
 import { findGraduate, findSale, findSeller } from "@/lib/lookup";
 import { saleLocked } from "@/lib/totals";
+import { emailLooksValid, normalizeEmail } from "@/lib/accounts";
 import { isMagazinePage } from "@/lib/magazine";
 import type {
+  Account,
   ContractPatch,
   Graduate,
   GraduateDraft,
   MagazinePage,
   Montage,
+  MontageTemplate,
   PlaceSaleInput,
   Result,
+  Role,
   Sale,
   SaleItem,
   Seller,
@@ -110,7 +114,9 @@ export function placeSale(
     seller = { id: taken.id, ...parsed.value, role: "vendedor" };
   } else {
     seller = findSeller(current, input.sellerId);
-    if (!seller || seller.role !== "vendedor") return fail(state, "Escolha o vendedor que está na visita.");
+    if (!seller || (seller.role !== "vendedor" && seller.role !== "admin")) {
+      return fail(state, "Entre com o login de vendedor ou admin para registrar a venda.");
+    }
   }
 
   let graduate: Graduate | null = null;
@@ -412,8 +418,10 @@ export function scheduleVisit(
   today: string,
 ): Outcome<{ id: string }> {
   const actor = findSeller(state, input.actorId);
-  if (!actor || actor.role !== "admin") return fail(state, "Só o admin agenda visita.");
-  const seller = findSeller(state, input.sellerId);
+  if (!actor || (actor.role !== "admin" && actor.role !== "vendedor")) {
+    return fail(state, "Entre com o login de vendedor ou admin para marcar a visita.");
+  }
+  const seller = findSeller(state, actor.role === "vendedor" ? actor.id : input.sellerId);
   if (!seller || seller.role !== "vendedor") return fail(state, "Escolha o vendedor que vai na casa.");
   const graduate = findGraduate(state, input.graduateId);
   if (!graduate) return fail(state, "Escolha o formando da visita.");
@@ -449,6 +457,84 @@ function clampUnit(value: number): number {
 
 function clip(value: string, max: number): string {
   return value.slice(0, max);
+}
+
+function cleanTemplates(templates: MontageTemplate[] | undefined): MontageTemplate[] {
+  if (!Array.isArray(templates)) return [];
+  const cleaned: MontageTemplate[] = [];
+  for (const template of templates) {
+    if (!template || typeof template.id !== "string" || typeof template.name !== "string") continue;
+    const slots = Array.isArray(template.slots)
+      ? template.slots
+          .filter(
+            (slot) =>
+              slot &&
+              [slot.x, slot.y, slot.w, slot.h].every((value) => typeof value === "number" && Number.isFinite(value)),
+          )
+          .slice(0, 12)
+          .map((slot) => ({
+            x: Math.min(1, Math.max(0, slot.x)),
+            y: Math.min(1, Math.max(0, slot.y)),
+            w: Math.min(1, Math.max(0, slot.w)),
+            h: Math.min(1, Math.max(0, slot.h)),
+          }))
+      : [];
+    if (slots.length === 0) continue;
+    cleaned.push({
+      id: template.id.slice(0, 80),
+      name: template.name.slice(0, 120),
+      under: template.under !== false,
+      slots,
+    });
+    if (cleaned.length >= 40) break;
+  }
+  return cleaned;
+}
+
+export function registerAccount(
+  state: State,
+  input: { name: string; email: string; role: Role; salt: string; hash: string },
+): Outcome<{ sellerId: string }> {
+  const email = normalizeEmail(input.email);
+  if (!emailLooksValid(email)) return fail(state, "Informe um e-mail válido.");
+  if (state.accounts.some((account) => account.email === email)) return fail(state, "Já existe uma conta com esse e-mail.");
+  const name = cleanText(input.name, 80);
+  if (name.length < 2) return fail(state, "Informe o nome de quem vai usar o Prumo.");
+  if (input.role !== "admin" && input.role !== "vendedor" && input.role !== "operador") {
+    return fail(state, "Escolha admin, vendedor ou operador.");
+  }
+  if (!input.salt || !input.hash) return fail(state, "Defina uma senha.");
+  const prefix = input.role === "admin" ? "a" : input.role === "operador" ? "o" : "v";
+  const taken = takeId(state, prefix);
+  const seller: Seller = { id: taken.id, name, phone: "", role: input.role };
+  const account: Account = {
+    id: `c-${taken.id}`,
+    sellerId: seller.id,
+    email,
+    salt: input.salt,
+    hash: input.hash,
+  };
+  return {
+    state: { ...taken.state, sellers: [...taken.state.sellers, seller], accounts: [...taken.state.accounts, account] },
+    result: { ok: true, message: `Conta de ${name} criada.`, data: { sellerId: seller.id } },
+  };
+}
+
+export function replacePassword(
+  state: State,
+  input: { email: string; salt: string; hash: string },
+): Outcome<{ sellerId: string }> {
+  const email = normalizeEmail(input.email);
+  const account = state.accounts.find((item) => item.email === email);
+  if (!account) return fail(state, "Não há conta com esse e-mail.");
+  if (!input.salt || !input.hash) return fail(state, "Defina a nova senha.");
+  return {
+    state: {
+      ...state,
+      accounts: state.accounts.map((item) => (item.email === email ? { ...item, salt: input.salt, hash: input.hash } : item)),
+    },
+    result: { ok: true, message: "Senha redefinida.", data: { sellerId: account.sellerId } },
+  };
 }
 
 function cleanPages(pages: MagazinePage[] | undefined, photoIds: Set<string>): MagazinePage[] {
@@ -487,7 +573,7 @@ function cleanPages(pages: MagazinePage[] | undefined, photoIds: Set<string>): M
 
 export function updateMontage(state: State, input: { actorId: string; montage: Montage }): Outcome<{ id: string }> {
   const actor = findSeller(state, input.actorId);
-  if (!actor) return fail(state, "Entre como vendedor ou admin para montar.");
+  if (!actor) return fail(state, "Entre com um login para montar.");
   const sale = findSale(state, input.montage.saleId);
   if (!sale) return fail(state, "Contrato não encontrado.");
   if (actor.role === "vendedor" && sale.sellerId !== actor.id) {
@@ -495,7 +581,13 @@ export function updateMontage(state: State, input: { actorId: string; montage: M
   }
   const item = sale.items.find((entry) => entry.id === input.montage.itemId);
   if (!item) return fail(state, "Item não encontrado.");
-  if (item.kind !== "album" && item.kind !== "album_estojo" && item.kind !== "revista" && item.kind !== "foto_tela") {
+  if (
+    item.kind !== "album" &&
+    item.kind !== "album_estojo" &&
+    item.kind !== "revista" &&
+    item.kind !== "diploma" &&
+    item.kind !== "foto_tela"
+  ) {
     return fail(state, "Esse item não entra em montagem.");
   }
   const photos = input.montage.photos
@@ -515,6 +607,8 @@ export function updateMontage(state: State, input: { actorId: string; montage: M
     cropX: clampUnit(input.montage.cropX),
     cropY: clampUnit(input.montage.cropY),
     pages: cleanPages(input.montage.pages, ids),
+    useTemplates: input.montage.useTemplates === true,
+    templates: cleanTemplates(input.montage.templates),
   };
   const exists = state.montages.some((entry) => entry.id === montage.id);
   return {
@@ -530,9 +624,14 @@ export function updateMontage(state: State, input: { actorId: string; montage: M
 
 export function cancelVisit(state: State, input: { actorId: string; visitId: string }): Outcome<{ id: string }> {
   const actor = findSeller(state, input.actorId);
-  if (!actor || actor.role !== "admin") return fail(state, "Só o admin desmarca visita.");
+  if (!actor || (actor.role !== "admin" && actor.role !== "vendedor")) {
+    return fail(state, "Entre com o login de vendedor ou admin para desmarcar a visita.");
+  }
   const visit = state.visits.find((item) => item.id === input.visitId);
   if (!visit) return fail(state, "Visita não encontrada.");
+  if (actor.role === "vendedor" && visit.sellerId !== actor.id) {
+    return fail(state, "Essa visita é de outro vendedor.");
+  }
   return {
     state: { ...state, visits: state.visits.filter((item) => item.id !== visit.id) },
     result: { ok: true, message: "Visita desmarcada.", data: { id: visit.id } },

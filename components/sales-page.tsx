@@ -12,11 +12,13 @@ import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export function SalesPage() {
-  const { ready, state } = useStore();
+  const { ready, state, viewerId } = useStore();
   const [query, setQuery] = useState("");
   if (!ready || !state) return <Pending />;
+  const viewer = state.sellers.find((person) => person.id === viewerId) ?? null;
   const term = query.trim().toLocaleLowerCase("pt-BR");
   const sales = state.sales.filter((sale) => {
+    if (viewer?.role === "vendedor" && sale.sellerId !== viewer.id) return false;
     if (!term) return true;
     const graduate = findGraduate(state, sale.graduateId);
     const hay = `${sale.number} ${graduate?.name ?? ""} ${graduate?.course ?? ""}`.toLocaleLowerCase("pt-BR");

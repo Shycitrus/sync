@@ -8,13 +8,13 @@ import { useStore } from "@/lib/store";
 import type { ItemKind } from "@/lib/types";
 
 function mountable(kind: ItemKind): boolean {
-  return kind === "album" || kind === "album_estojo" || kind === "revista" || kind === "foto_tela";
+  return kind === "album" || kind === "album_estojo" || kind === "revista" || kind === "diploma";
 }
 
 function task(kind: ItemKind): string {
-  if (kind === "foto_tela") return "Foto para 30×40 ou 40×30, por recorte ou escala";
-  if (kind === "revista") return "Capa, texto e fotos, página a página";
-  return "Booklet saddle stitch e exclusão de foto";
+  if (kind === "revista") return "Revista, com templates opcionais";
+  if (kind === "diploma") return "Diploma";
+  return "Álbum em booklet saddle stitch, com exclusão de foto";
 }
 
 export function MontagesPage() {
@@ -31,7 +31,7 @@ export function MontagesPage() {
       <PageHeader
         eyebrow="Depois da venda"
         title="Montagens"
-        description="O vendedor monta o arquivo quando quiser. Álbum e álbum com estojo saem em booklet saddle stitch, e dá para excluir foto. A revista é escrita página a página. A foto-tela se adapta para 30×40 ou 40×30."
+        description="Revista, álbum e diploma. A revista pode diagramar as fotos no espaço vazio dos templates."
       />
       {jobs.length === 0 ? (
         <p className="rounded-xl bg-card px-4 py-8 text-sm text-muted-foreground ring-1 ring-foreground/10">

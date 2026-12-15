@@ -9,7 +9,7 @@ export type Stage = "venda" | "producao" | "conferencia" | "envio" | "entregue";
 
 export type Payment = "pix" | "dinheiro" | "cartao" | "boleto";
 
-export type Role = "admin" | "vendedor";
+export type Role = "admin" | "vendedor" | "operador";
 
 export type Seller = {
   id: string;
@@ -39,6 +39,15 @@ export type MagazinePage =
   | { id: string; kind: "texto"; title: string; body: string }
   | { id: string; kind: "foto"; photoId: string; caption: string };
 
+export type TemplateSlot = { x: number; y: number; w: number; h: number };
+
+export type MontageTemplate = {
+  id: string;
+  name: string;
+  under: boolean;
+  slots: TemplateSlot[];
+};
+
 export type Montage = {
   id: string;
   saleId: string;
@@ -51,6 +60,16 @@ export type Montage = {
   cropX: number;
   cropY: number;
   pages: MagazinePage[];
+  useTemplates: boolean;
+  templates: MontageTemplate[];
+};
+
+export type Account = {
+  id: string;
+  sellerId: string;
+  email: string;
+  salt: string;
+  hash: string;
 };
 
 export type Graduate = {
@@ -122,6 +141,7 @@ export type State = {
   sales: Sale[];
   visits: Visit[];
   montages: Montage[];
+  accounts: Account[];
 };
 
 export type Result<T extends object = Record<string, never>> =
