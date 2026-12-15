@@ -22,10 +22,12 @@ export type Visit = {
   id: string;
   sellerId: string;
   graduateId: string;
+  name: string;
   on: string;
   note: string;
 };
 
+export type AlbumFormat = "305x235" | "355x265";
 export type CanvasFormat = "30x40" | "40x30";
 export type CanvasFit = "recorte" | "escala";
 
@@ -62,6 +64,7 @@ export type Montage = {
   pages: MagazinePage[];
   useTemplates: boolean;
   templates: MontageTemplate[];
+  albumFormat: AlbumFormat;
 };
 
 export type Account = {

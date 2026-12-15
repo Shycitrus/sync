@@ -8,7 +8,7 @@ export function Providers({ children }: { children: ReactNode }) {
   return (
     <TooltipProvider>
       {children}
-      <Toaster position="top-center" />
+      <Toaster position="bottom-right" />
     </TooltipProvider>
   );
 }

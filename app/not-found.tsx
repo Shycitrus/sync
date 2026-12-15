@@ -6,7 +6,7 @@ export default function NotFound() {
       <p className="text-sm font-medium text-primary">404</p>
       <h1 className="mt-2 text-2xl font-semibold tracking-tight">Essa página não existe</h1>
       <p className="mt-2 text-sm text-muted-foreground">
-        O contrato ou o atalho que você abriu não está no Prumo.
+        O contrato ou o atalho que você abriu não está no Sync.
       </p>
       <Link href="/" className="mt-6 inline-block text-sm font-medium text-primary">
         Voltar ao início

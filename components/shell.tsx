@@ -13,7 +13,6 @@ import {
   RotateCcwIcon,
   SearchIcon,
   UserRoundIcon,
-  UsersIcon,
   WorkflowIcon,
   XIcon,
 } from "lucide-react";
@@ -54,7 +53,6 @@ const NAV: NavItem[] = [
   { href: "/vendas", label: "Contratos", icon: FileTextIcon, badge: "venda" },
   { href: "/producao", label: "Produção", icon: WorkflowIcon, badge: "fila" },
   { href: "/montagens", label: "Montagens", icon: LayersIcon },
-  { href: "/formandos", label: "Formandos", icon: UsersIcon },
 ];
 
 function navFor(role: Role): NavItem[] {
@@ -69,23 +67,20 @@ function navFor(role: Role): NavItem[] {
     return [
       { href: "/vender", label: "Vender", icon: PenLineIcon },
       { href: "/vendas", label: "Contratos", icon: FileTextIcon, badge: "venda" },
-      { href: "/formandos", label: "Formandos", icon: UsersIcon },
       { href: "/visitas", label: "Visitas", icon: CalendarIcon, badge: "visitas" },
     ];
   }
   return [
     { href: "/montagens", label: "Montagens", icon: LayersIcon },
     { href: "/producao", label: "Produção", icon: WorkflowIcon, badge: "fila" },
-    { href: "/formandos", label: "Formandos", icon: UsersIcon },
   ];
 }
 
-function Mark({ className }: { className?: string }) {
+function Mark() {
   return (
-    <svg viewBox="0 0 24 24" className={className} aria-hidden>
-      <path d="M12 2.5v7" fill="none" stroke="currentColor" strokeWidth="1.8" strokeLinecap="round" />
-      <path d="M12 10.2 18.2 21H5.8L12 10.2Z" fill="currentColor" />
-    </svg>
+    // The Luckie mark is the studio emblem shipped with the app.
+    // eslint-disable-next-line @next/next/no-img-element
+    <img src="/luckie.png" alt="" className="h-11 w-auto rounded-md bg-[#221f1f]" />
   );
 }
 
@@ -141,12 +136,10 @@ function SideNav({
 function Brand() {
   return (
     <Link href="/" className="flex items-center gap-2.5 px-4 pt-4 pb-2">
-      <span className="flex size-9 items-center justify-center rounded-lg bg-sidebar-primary text-sidebar-primary-foreground">
-        <Mark className="size-5" />
-      </span>
+      <Mark />
       <span>
-        <span className="block text-base leading-none font-semibold tracking-tight">Prumo</span>
-        <span className="mt-1 block text-xs text-sidebar-foreground/60">formaturas</span>
+        <span className="block font-[family-name:var(--font-script)] text-3xl leading-none text-sidebar-foreground">Sync</span>
+        <span className="mt-1 block text-xs text-sidebar-foreground/60">da venda ao envio</span>
       </span>
     </Link>
   );
@@ -157,7 +150,7 @@ function StoreFoot({ onReset }: { onReset: () => void }) {
     <div className="border-t border-sidebar-border p-3">
       <p className="px-1 text-sm font-medium">{STUDIO.trade}</p>
       <p className="px-1 text-xs text-sidebar-foreground/55">
-        {STUDIO.city}/{STUDIO.state} · dados de exemplo neste navegador
+        {STUDIO.city}/{STUDIO.state} · neste navegador
       </p>
       <button
         type="button"
@@ -165,7 +158,7 @@ function StoreFoot({ onReset }: { onReset: () => void }) {
         className="mt-2 flex w-full items-center gap-2 rounded-lg px-1 py-1.5 text-left text-xs text-sidebar-foreground/75 hover:bg-sidebar-accent"
       >
         <RotateCcwIcon className="size-3.5" />
-        Restaurar dados de exemplo
+        Limpar este navegador
       </button>
     </div>
   );
@@ -183,7 +176,10 @@ export function Shell({ children }: { children: ReactNode }) {
   const nav = viewer ? navFor(viewer.role) : [];
   useEffect(() => {
     if (!viewer) return;
-    if (!canOpen(viewer.role, pathname)) router.replace(homeFor(viewer.role));
+    if (!canOpen(viewer.role, pathname)) {
+      toast.message("Essa área não está no seu acesso.");
+      router.replace(homeFor(viewer.role));
+    }
   }, [pathname, router, viewer]);
   const badges = useMemo(() => {
     const today = todayStamp();
@@ -212,7 +208,7 @@ export function Shell({ children }: { children: ReactNode }) {
         key: graduate.id,
         title: graduate.name,
         meta: `${graduate.course} · ${graduate.institution}`,
-        href: "/formandos",
+        href: `/vender?formando=${graduate.id}`,
         focus: { type: "graduate", id: graduate.id },
       });
     }
@@ -335,9 +331,9 @@ export function Shell({ children }: { children: ReactNode }) {
       <Dialog open={confirmReset} onOpenChange={setConfirmReset}>
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle>Restaurar a operação de exemplo?</DialogTitle>
+            <DialogTitle>Limpar a operação deste navegador?</DialogTitle>
             <DialogDescription>
-              Vendas, contratos e formandos criados neste navegador somem. A carteira de exemplo volta ao ponto de partida.
+              Vendas, contratos e visitas criados aqui somem. As contas continuam, e a operação volta vazia.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -349,11 +345,11 @@ export function Shell({ children }: { children: ReactNode }) {
               onClick={() => {
                 reset();
                 setConfirmReset(false);
-                toast.success("Operação de exemplo restaurada.");
+                toast.success("Operação limpa.");
               }}
             >
               <RotateCcwIcon />
-              Restaurar
+              Limpar
             </Button>
           </DialogFooter>
         </DialogContent>

@@ -414,29 +414,33 @@ export function cancelSale(state: State, saleId: string): Outcome<{ saleId: stri
 
 export function scheduleVisit(
   state: State,
-  input: { actorId: string; sellerId: string; graduateId: string; on: string; note: string },
+  input: { actorId: string; sellerId: string; name: string; on: string; note: string },
   today: string,
 ): Outcome<{ id: string }> {
   const actor = findSeller(state, input.actorId);
   if (!actor || (actor.role !== "admin" && actor.role !== "vendedor")) {
     return fail(state, "Entre com o login de vendedor ou admin para marcar a visita.");
   }
-  const seller = findSeller(state, actor.role === "vendedor" ? actor.id : input.sellerId);
-  if (!seller || seller.role !== "vendedor") return fail(state, "Escolha o vendedor que vai na casa.");
-  const graduate = findGraduate(state, input.graduateId);
-  if (!graduate) return fail(state, "Escolha o formando da visita.");
+  const chosen = actor.role === "vendedor" ? actor : findSeller(state, input.sellerId);
+  const seller = chosen ?? (actor.role === "admin" ? actor : null);
+  if (!seller || (seller.role !== "vendedor" && seller.role !== "admin")) {
+    return fail(state, "Escolha o vendedor que vai na casa.");
+  }
+  const name = cleanText(input.name, 80);
+  if (name.length < 2) return fail(state, "Digite o nome do formando.");
   const on = cleanDate(input.on);
   if (!on) return fail(state, "Informe o dia da visita.");
   if (on < today) return fail(state, "A visita precisa ser hoje ou um dia seguinte.");
   const duplicate = state.visits.some(
-    (visit) => visit.sellerId === seller.id && visit.graduateId === graduate.id && visit.on === on,
+    (visit) => visit.sellerId === seller.id && visit.name.localeCompare(name, "pt-BR", { sensitivity: "accent" }) === 0 && visit.on === on,
   );
   if (duplicate) return fail(state, "Essa visita já está na agenda desse vendedor.");
   const taken = takeId(state, "t");
   const visit = {
     id: taken.id,
     sellerId: seller.id,
-    graduateId: graduate.id,
+    graduateId: "",
+    name,
     on,
     note: cleanText(input.note, 200),
   };
@@ -444,7 +448,7 @@ export function scheduleVisit(
     state: { ...taken.state, visits: [...taken.state.visits, visit] },
     result: {
       ok: true,
-      message: `Visita de ${seller.name} marcada na casa de ${graduate.name}.`,
+      message: `Visita de ${seller.name} marcada na casa de ${name}.`,
       data: { id: visit.id },
     },
   };
@@ -493,20 +497,20 @@ function cleanTemplates(templates: MontageTemplate[] | undefined): MontageTempla
 
 export function registerAccount(
   state: State,
-  input: { name: string; email: string; role: Role; salt: string; hash: string },
+  input: { name: string; email: string; role: Role; salt: string; hash: string; phone?: string },
 ): Outcome<{ sellerId: string }> {
   const email = normalizeEmail(input.email);
   if (!emailLooksValid(email)) return fail(state, "Informe um e-mail válido.");
   if (state.accounts.some((account) => account.email === email)) return fail(state, "Já existe uma conta com esse e-mail.");
   const name = cleanText(input.name, 80);
-  if (name.length < 2) return fail(state, "Informe o nome de quem vai usar o Prumo.");
+  if (name.length < 2) return fail(state, "Informe o nome de quem vai usar o Sync.");
   if (input.role !== "admin" && input.role !== "vendedor" && input.role !== "operador") {
     return fail(state, "Escolha admin, vendedor ou operador.");
   }
   if (!input.salt || !input.hash) return fail(state, "Defina uma senha.");
   const prefix = input.role === "admin" ? "a" : input.role === "operador" ? "o" : "v";
   const taken = takeId(state, prefix);
-  const seller: Seller = { id: taken.id, name, phone: "", role: input.role };
+  const seller: Seller = { id: taken.id, name, phone: cleanText(input.phone ?? "", 40), role: input.role };
   const account: Account = {
     id: `c-${taken.id}`,
     sellerId: seller.id,
@@ -609,6 +613,7 @@ export function updateMontage(state: State, input: { actorId: string; montage: M
     pages: cleanPages(input.montage.pages, ids),
     useTemplates: input.montage.useTemplates === true,
     templates: cleanTemplates(input.montage.templates),
+    albumFormat: input.montage.albumFormat === "355x265" ? "355x265" : "305x235",
   };
   const exists = state.montages.some((entry) => entry.id === montage.id);
   return {

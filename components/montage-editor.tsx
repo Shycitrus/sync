@@ -5,9 +5,9 @@ import Link from "next/link";
 import { toast } from "sonner";
 import { Field, PageHeader, Pending } from "@/components/bits";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { Input } from "@/components/ui/input";
 import { PRODUCTS, osNumber } from "@/lib/catalog";
-import { buildBooklet } from "@/lib/booklet";
-import { padToSignature } from "@/lib/fit";
+import { ALBUM_FORMATS, buildAlbum } from "@/lib/album-pdf";
 import { contain, cover } from "@/lib/fit";
 import { deleteMontagePhoto, loadMontagePhoto, loadStudentFile, saveMontagePhoto } from "@/lib/files";
 import { printPixels, renderFotoTela } from "@/lib/fototela";
@@ -16,7 +16,7 @@ import { imagesFromStudentFile } from "@/lib/photo-sources";
 import { DiplomaEditor } from "@/components/diploma-editor";
 import { RevistaEditor } from "@/components/revista-editor";
 import { useStore } from "@/lib/store";
-import type { CanvasFit, CanvasFormat, Montage } from "@/lib/types";
+import type { AlbumFormat, CanvasFit, CanvasFormat, Montage } from "@/lib/types";
 
 function blankMontage(saleId: string, itemId: string): Montage {
   return {
@@ -33,7 +33,18 @@ function blankMontage(saleId: string, itemId: string): Montage {
     pages: [],
     useTemplates: false,
     templates: [],
+    albumFormat: "305x235",
   };
+}
+
+function fileSlug(name: string): string {
+  const slug = name
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
+  return slug || "formatura";
 }
 
 function download(blob: Blob, name: string) {
@@ -61,7 +72,7 @@ export function MontageEditor({ itemId }: { itemId: string }) {
   const stored = state.montages.find((entry) => entry.itemId === itemId) ?? null;
   const montage = stored ?? blankMontage(job.sale.id, job.item.id);
   const graduate = findGraduate(state, job.sale.graduateId);
-  const booklet = job.item.kind === "album" || job.item.kind === "album_estojo";
+  const album = job.item.kind === "album" || job.item.kind === "album_estojo";
   const canvas = job.item.kind === "foto_tela";
 
   function commit(next: Montage) {
@@ -75,11 +86,21 @@ export function MontageEditor({ itemId }: { itemId: string }) {
     return <RevistaEditor montage={montage} graduate={graduate} title={heading} description={detail} commit={commit} />;
   }
   if (job.item.kind === "diploma") {
-    return <DiplomaEditor montage={montage} graduate={graduate} title={heading} description={detail} commit={commit} />;
+    return <DiplomaEditor montageId={montage.id} title={heading} description={detail} />;
   }
 
   async function addFiles(list: File[]) {
-    const images = list.filter((file) => file.type.startsWith("image/"));
+    const images: File[] = [];
+    for (const file of list) {
+      if (file.type.startsWith("image/") || /\.(jpe?g|png|webp)$/i.test(file.name)) {
+        images.push(file);
+        continue;
+      }
+      if (file.name.toLowerCase().endsWith(".zip") || file.type === "application/zip") {
+        const found = await imagesFromStudentFile({ name: file.name, blob: file });
+        for (const image of found) images.push(new File([image.blob], image.name, { type: image.blob.type || "image/jpeg" }));
+      }
+    }
     if (images.length === 0) {
       toast.error("Envie fotos em JPG, PNG ou WebP.");
       return;
@@ -110,7 +131,7 @@ export function MontageEditor({ itemId }: { itemId: string }) {
     try {
       const recorded = await loadStudentFile(graduate.id);
       if (!recorded) {
-        toast.message("O exemplo só tem o nome do arquivo. Envie as fotos aqui, ou um ZIP de imagens no cadastro.");
+        toast.message("O nome do arquivo está no cadastro, mas o arquivo em si não está neste navegador. Envie as fotos aqui.");
         return;
       }
       const images = await imagesFromStudentFile(recorded);
@@ -133,8 +154,9 @@ export function MontageEditor({ itemId }: { itemId: string }) {
       setUrls={setUrls}
       busy={busy}
       setBusy={setBusy}
-      booklet={booklet}
+      album={album}
       canvas={canvas}
+      graduateName={graduate?.name ?? ""}
       title={`${PRODUCTS[job.item.kind].label} · ${graduate?.name ?? "Formando"}`}
       description={`${osNumber(job.sale.number, job.item.kind)} · ${graduate?.institution || "Escola"}`}
       commit={commit}
@@ -160,8 +182,9 @@ function EditorBody({
   setUrls,
   busy,
   setBusy,
-  booklet,
+  album,
   canvas,
+  graduateName,
   title,
   description,
   commit,
@@ -174,8 +197,9 @@ function EditorBody({
   setUrls: (urls: Record<string, string>) => void;
   busy: string;
   setBusy: (value: string) => void;
-  booklet: boolean;
+  album: boolean;
   canvas: boolean;
+  graduateName: string;
   title: string;
   description: string;
   commit: (next: Montage) => void;
@@ -206,11 +230,42 @@ function EditorBody({
   }, [montage.id, photoKey, setUrls]);
 
   const included = montage.photos.filter((photo) => !montage.excluded.includes(photo.id));
-  const pages = padToSignature(included.length);
   const outsideLabel = "Fora do álbum";
+  const [link, setLink] = useState("");
 
-  async function generateBooklet() {
-    setBusy("booklet");
+  async function importDropbox() {
+    const url = link.trim();
+    if (!url) {
+      toast.error("Cole o link do Dropbox.");
+      return;
+    }
+    setBusy("drop");
+    try {
+      const response = await fetch("/api/album-link", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ url }),
+      });
+      if (!response.ok) {
+        const body = (await response.json().catch(() => null)) as { error?: string } | null;
+        throw new Error(body?.error || "Não foi possível ler o link do Dropbox.");
+      }
+      const blob = await response.blob();
+      const disposition = response.headers.get("content-disposition") ?? "";
+      const named = /filename="([^"]+)"/.exec(disposition)?.[1] || "dropbox";
+      const type = response.headers.get("content-type") || blob.type;
+      const file = new File([blob], named, { type });
+      await addFiles([file]);
+      setLink("");
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível ler o link do Dropbox.");
+    } finally {
+      setBusy("");
+    }
+  }
+
+  async function generateAlbum() {
+    setBusy("album");
     try {
       const blobs: Blob[] = [];
       for (const photo of included) {
@@ -218,11 +273,12 @@ function EditorBody({
         if (!blob) throw new Error(`Faltou a foto ${photo.name}. Envie de novo.`);
         blobs.push(blob);
       }
-      const file = await buildBooklet(blobs);
-      download(file, `${title.split(" · ")[0]?.toLowerCase().replace(/\s+/g, "-") || "booklet"}-saddle-stitch.pdf`);
-      toast.success("Booklet saddle stitch gerado.");
+      const file = await buildAlbum(blobs, montage.albumFormat);
+      const size = montage.albumFormat === "355x265" ? "35,5x26,5" : "30,5x23,5";
+      download(file, `album-${fileSlug(graduateName || "formatura")}-${size}.pdf`);
+      toast.success("PDF do álbum gerado.");
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível gerar o booklet.");
+      toast.error(error instanceof Error ? error.message : "Não foi possível gerar o álbum.");
     } finally {
       setBusy("");
     }
@@ -268,7 +324,7 @@ function EditorBody({
             Enviar fotos
             <input
               type="file"
-              accept="image/jpeg,image/png,image/webp"
+              accept="image/jpeg,image/png,image/webp,.zip,application/zip"
               multiple
               className="sr-only"
               onChange={(event) => {
@@ -282,6 +338,20 @@ function EditorBody({
             {busy === "arquivo" ? "Lendo arquivo…" : "Usar arquivo do cadastro"}
           </Button>
         </div>
+        {album ? (
+          <div className="flex flex-col gap-2 sm:flex-row">
+            <Input
+              value={link}
+              onChange={(event) => setLink(event.target.value)}
+              placeholder="Link do Dropbox com as fotos"
+              aria-label="Link do Dropbox com as fotos"
+              className="h-10"
+            />
+            <Button type="button" variant="outline" className="h-10 shrink-0 px-3" disabled={busy === "drop"} onClick={() => void importDropbox()}>
+              {busy === "drop" ? "Lendo link…" : "Trazer fotos"}
+            </Button>
+          </div>
+        ) : null}
         {montage.photos.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nenhuma foto ainda. Um arquivo basta no cadastro; aqui entram as imagens da montagem.</p>
         ) : (
@@ -334,7 +404,7 @@ function EditorBody({
                     >
                       Descer
                     </Button>
-                    {booklet ? (
+                    {album ? (
                       <Button
                         type="button"
                         size="sm"
@@ -372,20 +442,32 @@ function EditorBody({
         )}
       </section>
 
-      {booklet ? (
+      {album ? (
         <section className="space-y-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-          <h2 className="text-sm font-medium">Booklet saddle stitch</h2>
+          <h2 className="text-sm font-medium">PDF do álbum</h2>
           <p className="text-sm text-muted-foreground">
-            A foto excluída fica de fora. As outras entram em ordem, com página em branco até fechar o caderno de 4 em 4. Cada lâmina sai em paisagem, duas páginas lado a lado, na ordem do grampo no meio.
+            Cada foto que ficou no álbum vira uma página, na medida escolhida. A foto excluída fica de fora.
           </p>
+          <div className="flex flex-wrap gap-2">
+            {(Object.keys(ALBUM_FORMATS) as AlbumFormat[]).map((format) => (
+              <Button
+                key={format}
+                type="button"
+                variant={montage.albumFormat === format ? "default" : "outline"}
+                onClick={() => commit({ ...montage, albumFormat: format })}
+              >
+                {ALBUM_FORMATS[format].label}
+              </Button>
+            ))}
+          </div>
           <p className="text-sm">
             {included.length === 0
               ? "Nenhuma foto incluída."
-              : `${included.length} foto${included.length > 1 ? "s" : ""} · ${pages} páginas · ${pages / 4} folha${pages / 4 > 1 ? "s" : ""}`}
+              : `${included.length} foto${included.length > 1 ? "s" : ""} no PDF`}
             {montage.excluded.length > 0 ? ` · ${montage.excluded.length} excluída${montage.excluded.length > 1 ? "s" : ""}` : ""}
           </p>
-          <Button type="button" disabled={included.length === 0 || busy === "booklet"} onClick={() => void generateBooklet()}>
-            {busy === "booklet" ? "Montando…" : "Gerar booklet saddle stitch"}
+          <Button type="button" disabled={included.length === 0 || busy === "album"} onClick={() => void generateAlbum()}>
+            {busy === "album" ? "Montando…" : "Gerar PDF do álbum"}
           </Button>
         </section>
       ) : null}

@@ -11,6 +11,7 @@ import { Input } from "@/components/ui/input";
 import { todayStamp } from "@/lib/dates";
 import { findGraduate, findSeller } from "@/lib/lookup";
 import { useStore } from "@/lib/store";
+import type { Role } from "@/lib/types";
 
 export function SellerProfile({ sellerId }: { sellerId: string }) {
   const { ready, state, viewerId } = useStore();
@@ -37,7 +38,7 @@ export function SellerProfile({ sellerId }: { sellerId: string }) {
       <PageHeader
         eyebrow="Vendedor"
         title={seller.name}
-        description={`${seller.phone}. As próximas visitas ficam neste perfil.`}
+        description={seller.phone ? `${seller.phone}. As próximas visitas ficam neste perfil.` : "As próximas visitas ficam neste perfil."}
         actions={
           admin ? (
             <Link href={`/visitas?vendedor=${seller.id}`} className={buttonVariants({ className: "h-10 px-3" })}>
@@ -90,29 +91,111 @@ export function SellersPage() {
       <PageHeader
         eyebrow="Equipe"
         title="Vendedores"
-        description="Cada vendedor vê só as próprias visitas. Aqui o admin vê a equipe e redefine a senha de uma conta."
+        description="Cada vendedor vê só as próprias visitas. Crie a conta da equipe aqui e redefina a senha quando precisar."
       />
-      <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-        {sellers.map((seller) => {
-          const upcoming = state.visits.filter((visit) => visit.sellerId === seller.id && visit.on >= today).length;
-          return (
-            <li key={seller.id}>
-              <Link
-                href={`/vendedores/${seller.id}`}
-                className="block h-full rounded-xl bg-card p-4 ring-1 ring-foreground/10 hover:ring-primary/40"
-              >
-                <span className="block font-medium">{seller.name}</span>
-                <span className="mt-1 block text-sm text-muted-foreground">{seller.phone}</span>
-                <span className="mt-3 block text-sm">
-                  {upcoming === 0 ? "Nenhuma visita marcada" : `${upcoming} visita${upcoming > 1 ? "s" : ""} marcada${upcoming > 1 ? "s" : ""}`}
-                </span>
-              </Link>
-            </li>
-          );
-        })}
-      </ul>
+      {sellers.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nenhum vendedor ainda. A conta criada abaixo entra nesta lista.</p>
+      ) : (
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {sellers.map((seller) => {
+            const upcoming = state.visits.filter((visit) => visit.sellerId === seller.id && visit.on >= today).length;
+            const account = state.accounts.find((item) => item.sellerId === seller.id);
+            return (
+              <li key={seller.id}>
+                <Link
+                  href={`/vendedores/${seller.id}`}
+                  className="block h-full rounded-xl bg-card p-4 ring-1 ring-foreground/10 hover:ring-primary/40"
+                >
+                  <span className="block font-medium">{seller.name}</span>
+                  <span className="mt-1 block text-sm text-muted-foreground">{account?.email ?? seller.phone}</span>
+                  <span className="mt-3 block text-sm">
+                    {upcoming === 0 ? "Nenhuma visita marcada" : `${upcoming} visita${upcoming > 1 ? "s" : ""} marcada${upcoming > 1 ? "s" : ""}`}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      <NewAccount />
       <PasswordReset accounts={state.accounts} sellers={state.sellers} />
     </div>
+  );
+}
+
+function NewAccount() {
+  const { addAccount } = useStore();
+  const [name, setName] = useState("");
+  const [email, setEmail] = useState("");
+  const [phone, setPhone] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirm, setConfirm] = useState("");
+  const [role, setRole] = useState<Role>("vendedor");
+  const [error, setError] = useState("");
+
+  return (
+    <form
+      className="grid max-w-xl gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (password !== confirm) {
+          setError("As senhas não são iguais.");
+          return;
+        }
+        void (async () => {
+          const result = await addAccount({ name, email, role, password, phone });
+          if (!result.ok) {
+            setError(result.message);
+            return;
+          }
+          setError("");
+          setName("");
+          setEmail("");
+          setPhone("");
+          setPassword("");
+          setConfirm("");
+          toast.success(result.message);
+        })();
+      }}
+    >
+      <h2 className="text-sm font-medium">Nova conta</h2>
+      <p className="text-sm text-muted-foreground">A pessoa entra com o e-mail e a senha definidos aqui. Você continua no login de admin.</p>
+      <Field label="Nome">
+        <Input value={name} onChange={(event) => setName(event.target.value)} className="h-10" />
+      </Field>
+      <Field label="E-mail">
+        <Input type="email" value={email} onChange={(event) => setEmail(event.target.value)} className="h-10" />
+      </Field>
+      <Field label="Telefone" hint="Opcional">
+        <Input value={phone} onChange={(event) => setPhone(event.target.value)} className="h-10" inputMode="tel" />
+      </Field>
+      <fieldset className="space-y-2">
+        <legend className="text-sm font-medium">Tipo de conta</legend>
+        <div className="flex flex-wrap gap-2">
+          {(["vendedor", "operador", "admin"] as const).map((item) => (
+            <Button key={item} type="button" variant={role === item ? "default" : "outline"} className="h-9 px-3" onClick={() => setRole(item)}>
+              {ROLE_LABEL[item]}
+            </Button>
+          ))}
+        </div>
+      </fieldset>
+      <Field label="Senha">
+        <Input type="password" value={password} onChange={(event) => setPassword(event.target.value)} className="h-10" />
+      </Field>
+      <Field label="Confirmar senha">
+        <Input type="password" value={confirm} onChange={(event) => setConfirm(event.target.value)} className="h-10" />
+      </Field>
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+      <div>
+        <Button type="submit" className="h-10 px-3">
+          Criar conta
+        </Button>
+      </div>
+    </form>
   );
 }
 

@@ -108,6 +108,25 @@ export async function loadMontagePhoto(montageId: string, photoId: string): Prom
   }
 }
 
+export async function saveDiplomaFile(montageId: string, file: File): Promise<void> {
+  const db = await openDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, "readwrite");
+      const recorded: RecordedFile = { name: file.name, type: file.type, blob: file };
+      tx.objectStore(STORE).put(recorded, `diploma/${montageId}`);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function loadDiplomaFile(montageId: string): Promise<RecordedFile | null> {
+  return loadStudentFile(`diploma/${montageId}`);
+}
+
 export async function saveMontageTemplate(montageId: string, templateId: string, blob: Blob): Promise<void> {
   const db = await openDb();
   try {

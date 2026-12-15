@@ -35,8 +35,7 @@ import type {
   Visit,
 } from "@/lib/types";
 
-const KEY = "prumo.formaturas.v3";
-const PREVIOUS = "prumo.formaturas.v2";
+const KEY = "prumo.formaturas.v4";
 const SESSION = "prumo.formaturas.session";
 
 type Snapshot = {
@@ -126,6 +125,7 @@ function isMontage(value: unknown): value is Montage {
     Array.isArray(item.pages) &&
     item.pages.every((page) => isMagazinePage(page)) &&
     typeof item.useTemplates === "boolean" &&
+    (item.albumFormat === "305x235" || item.albumFormat === "355x265") &&
     Array.isArray(item.templates) &&
     item.templates.every((template) => isTemplate(template))
   );
@@ -173,7 +173,31 @@ function withMontages(value: unknown): unknown {
       const montage = entry as Montage;
       const pages = Array.isArray(montage.pages) ? montage.pages.filter((page) => isMagazinePage(page)) : [];
       const templates = Array.isArray(montage.templates) ? montage.templates.filter((template) => isTemplate(template)) : [];
-      return { ...montage, pages, templates, useTemplates: montage.useTemplates === true };
+      return {
+        ...montage,
+        pages,
+        templates,
+        useTemplates: montage.useTemplates === true,
+        albumFormat: montage.albumFormat === "355x265" ? "355x265" : "305x235",
+      };
+    }),
+  };
+}
+
+function withVisits(value: unknown): unknown {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return value;
+  const record = value as { visits?: unknown };
+  if (!Array.isArray(record.visits)) return value;
+  return {
+    ...record,
+    visits: record.visits.map((entry) => {
+      if (!entry || typeof entry !== "object") return entry;
+      const visit = entry as Visit;
+      return {
+        ...visit,
+        name: typeof visit.name === "string" ? visit.name : "",
+        graduateId: typeof visit.graduateId === "string" ? visit.graduateId : "",
+      };
     }),
   };
 }
@@ -244,7 +268,11 @@ function migrate(raw: unknown): State | null {
   }));
   let visits: Visit[] = [];
   if (Array.isArray(candidate.visits)) {
-    visits = candidate.visits;
+    visits = candidate.visits.map((visit) => ({
+      ...visit,
+      name: typeof visit.name === "string" ? visit.name : "",
+      graduateId: typeof visit.graduateId === "string" ? visit.graduateId : "",
+    }));
   } else {
     const team = withAdmins.filter((person) => person.role === "vendedor");
     candidate.graduates.forEach((person, index) => {
@@ -255,6 +283,7 @@ function migrate(raw: unknown): State | null {
         id: `t-${person.id}`,
         sellerId: seller.id,
         graduateId: person.id,
+        name: person.name,
         on: person.nextVisit,
         note: "",
       });
@@ -289,22 +318,20 @@ function load(): Snapshot {
   let state = createSeed(todayStamp());
   let notice: string | null = null;
   try {
-    const raw = localStorage.getItem(KEY) ?? localStorage.getItem(PREVIOUS);
+    const raw = localStorage.getItem(KEY);
     if (raw) {
       const parsed: unknown = JSON.parse(raw);
-      const packed = withMontages(parsed);
+      const packed = withVisits(withMontages(parsed));
       const prepared = ensureTeam(packed);
       const migrated = isState(prepared) ? prepared : migrate(packed);
       const teamed = migrated ? ensureTeam(migrated) : null;
       if (teamed && isState(teamed)) state = teamed;
       else {
-        notice =
-          "Os dados salvos neste navegador estavam incompletos. Restauramos a operação de exemplo.";
+        notice = "Os dados salvos neste navegador estavam incompletos. A operação começou vazia.";
       }
     }
   } catch {
-    notice =
-      "Não foi possível ler os dados salvos neste navegador. Restauramos a operação de exemplo.";
+    notice = "Não foi possível ler os dados salvos neste navegador. A operação começou vazia.";
   }
   current = { ready: true, state, notice, focus: null, viewerId: readViewer(state) };
   try {
@@ -372,7 +399,16 @@ export function useStore() {
     dismissNotice,
     setFocus: (focus: Focus) => commit({ ...load(), focus }),
     reset: () => {
-      const state = createSeed(todayStamp());
+      const snapshot = load();
+      const fresh = createSeed(todayStamp());
+      const state = snapshot.state
+        ? {
+            ...fresh,
+            sellers: snapshot.state.sellers,
+            accounts: snapshot.state.accounts,
+            seq: snapshot.state.seq,
+          }
+        : fresh;
       commit({
         ready: true,
         state,
@@ -428,6 +464,25 @@ export function useStore() {
       }
       return result;
     },
+    addAccount: async (input: { name: string; email: string; role: Role; password: string; phone?: string }) => {
+      if (input.password.length < 3) return { ok: false as const, message: "A senha precisa de pelo menos 3 caracteres." };
+      const actor = load().state?.sellers.find((person) => person.id === load().viewerId);
+      if (!actor || actor.role !== "admin") {
+        return { ok: false as const, message: "Só o admin cria conta sem sair do próprio login." };
+      }
+      const salt = freshSalt();
+      const hash = await hashPassword(input.password, salt);
+      return run((state) =>
+        registerAccount(state, {
+          name: input.name,
+          email: input.email,
+          role: input.role,
+          salt,
+          hash,
+          phone: input.phone,
+        }),
+      );
+    },
     resetPassword: async (email: string, password: string) => {
       if (password.length < 3) return { ok: false as const, message: "A senha precisa de pelo menos 3 caracteres." };
       const salt = freshSalt();
@@ -454,7 +509,7 @@ export function useStore() {
     cancelSale: (saleId: string) => run((state) => cancelSale(state, saleId)),
     saveGraduate: (id: string | null, draft: GraduateDraft, fileName: string | null) =>
       run((state) => saveGraduate(state, { id, draft, fileName })),
-    scheduleVisit: (input: { sellerId: string; graduateId: string; on: string; note: string }) =>
+    scheduleVisit: (input: { sellerId: string; name: string; on: string; note: string }) =>
       run((state, today) => scheduleVisit(state, { ...input, actorId: load().viewerId ?? "" }, today)),
     cancelVisit: (visitId: string) =>
       run((state) => cancelVisit(state, { actorId: load().viewerId ?? "", visitId })),

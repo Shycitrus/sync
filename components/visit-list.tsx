@@ -52,10 +52,12 @@ export function VisitList({
                   <li key={visit.id} className="rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10">
                     <div className="flex flex-wrap items-start justify-between gap-3">
                       <div className="min-w-0">
-                        <p className="font-medium">{graduate?.name ?? "Formando"}</p>
-                        <p className="text-sm text-muted-foreground">
-                          {graduate?.course ?? "Curso"} · {graduate?.institution ?? "Escola"}
-                        </p>
+                        <p className="font-medium">{visit.name || graduate?.name || "Formando"}</p>
+                        {graduate ? (
+                          <p className="text-sm text-muted-foreground">
+                            {graduate.course} · {graduate.institution}
+                          </p>
+                        ) : null}
                         {showSeller ? (
                           <p className="text-sm text-muted-foreground">Vendedor {seller?.name ?? "—"}</p>
                         ) : null}

@@ -1,6 +1,6 @@
 import type { Metadata } from "next";
 import { Suspense, type ReactNode } from "react";
-import { DM_Sans, Geist_Mono } from "next/font/google";
+import { DM_Sans, Geist_Mono, Great_Vibes } from "next/font/google";
 import { Providers } from "@/components/providers";
 import { Shell } from "@/components/shell";
 import "./globals.css";
@@ -15,18 +15,23 @@ const mono = Geist_Mono({
   variable: "--font-geist-mono",
 });
 
+const script = Great_Vibes({
+  weight: "400",
+  subsets: ["latin"],
+  variable: "--font-script",
+});
+
 export const metadata: Metadata = {
   title: {
-    default: "Prumo",
-    template: "%s · Prumo",
+    default: "Sync",
+    template: "%s · Sync",
   },
-  description:
-    "Venda de formatura na casa do formando: contrato, ordem de serviço, arquivo do aluno e a fila até o envio.",
+  description: "Sync, da venda ao envio.",
 };
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="pt-BR" className={`${sans.variable} ${mono.variable} h-full antialiased`}>
+    <html lang="pt-BR" className={`${sans.variable} ${mono.variable} ${script.variable} h-full antialiased`}>
       <body className="min-h-full">
         <Providers>
           <Suspense fallback={<div className="min-h-svh bg-background" />}>

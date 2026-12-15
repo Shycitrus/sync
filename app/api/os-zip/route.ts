@@ -16,7 +16,7 @@ function refusedCrossSite(request: Request): boolean {
 
 export async function POST(request: Request) {
   if (refusedCrossSite(request)) {
-    return json(403, "Esse pedido não partiu do Prumo.");
+    return json(403, "Esse pedido não partiu do Sync.");
   }
   const declared = Number(request.headers.get("content-length") ?? "0");
   if (Number.isFinite(declared) && declared > BODY_CAP) {

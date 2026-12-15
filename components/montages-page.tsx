@@ -12,9 +12,9 @@ function mountable(kind: ItemKind): boolean {
 }
 
 function task(kind: ItemKind): string {
-  if (kind === "revista") return "Revista, com templates opcionais";
-  if (kind === "diploma") return "Diploma";
-  return "Álbum em booklet saddle stitch, com exclusão de foto";
+  if (kind === "revista") return "Revista em booklet, com templates opcionais";
+  if (kind === "diploma") return "Enviar o arquivo do diploma";
+  return "Fotos do álbum, exclusão e PDF na medida";
 }
 
 export function MontagesPage() {
@@ -31,11 +31,11 @@ export function MontagesPage() {
       <PageHeader
         eyebrow="Depois da venda"
         title="Montagens"
-        description="Revista, álbum e diploma. A revista pode diagramar as fotos no espaço vazio dos templates."
+        description="Revista em booklet, álbum em PDF e o arquivo do diploma."
       />
       {jobs.length === 0 ? (
         <p className="rounded-xl bg-card px-4 py-8 text-sm text-muted-foreground ring-1 ring-foreground/10">
-          Nenhum álbum, revista ou foto-tela para montar.
+          Nenhuma revista, álbum ou diploma para montar.
         </p>
       ) : (
         <ul className="grid gap-3 sm:grid-cols-2">

@@ -31,7 +31,7 @@ export function HomePage() {
       <PageHeader
         eyebrow={`${greeting()} · ${formatLong(today)}`}
         title="A visita vira contrato e ordem de serviço"
-        description="O vendedor registra a venda na casa do formando, com um arquivo no cadastro. O Prumo preenche o contrato e acompanha cada item até o envio."
+        description="O vendedor registra a venda na casa do formando, com um arquivo no cadastro. O Sync preenche o contrato e acompanha cada item até o envio."
         actions={
           <Link href="/vender" className={buttonVariants({ className: "h-10 px-3" })}>
             Registrar venda
@@ -82,6 +82,11 @@ export function HomePage() {
       <section>
         <div className="min-w-0">
           <h2 className="text-sm font-medium">Contratos recentes</h2>
+          {recent.length === 0 ? (
+            <p className="mt-3 rounded-xl bg-card px-4 py-6 text-sm text-muted-foreground ring-1 ring-foreground/10">
+              Nenhum contrato ainda. A primeira venda nasce em Vender.
+            </p>
+          ) : (
           <ul className="mt-3 divide-y rounded-xl bg-card ring-1 ring-foreground/10">
             {recent.map((sale) => {
               const graduate = findGraduate(state, sale.graduateId);
@@ -105,11 +110,12 @@ export function HomePage() {
               );
             })}
           </ul>
+          )}
         </div>
       </section>
 
       <p className="text-xs text-muted-foreground">
-        Formandos e vendas de exemplo ficam só neste navegador. O arquivo enviado no cadastro fica neste aparelho e aparece na produção.
+        Contratos e arquivos ficam neste navegador.
       </p>
     </div>
   );

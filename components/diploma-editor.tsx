@@ -1,72 +1,62 @@
 "use client";
 
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Field, PageHeader } from "@/components/bits";
+import { PageHeader } from "@/components/bits";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { buildDiploma } from "@/lib/diploma";
-import { coverDraft } from "@/lib/magazine";
-import type { Graduate, Montage } from "@/lib/types";
-
-function download(blob: Blob, name: string) {
-  const url = URL.createObjectURL(blob);
-  const anchor = document.createElement("a");
-  anchor.href = url;
-  anchor.download = name;
-  document.body.append(anchor);
-  anchor.click();
-  anchor.remove();
-  URL.revokeObjectURL(url);
-}
+import { loadDiplomaFile, saveDiplomaFile } from "@/lib/files";
 
 export function DiplomaEditor({
-  montage,
-  graduate,
+  montageId,
   title,
   description,
-  commit,
 }: {
-  montage: Montage;
-  graduate: Graduate | null;
+  montageId: string;
   title: string;
   description: string;
-  commit: (next: Montage) => void;
 }) {
-  const cover = montage.pages.find((page) => page.kind === "capa") ?? coverDraft(graduate);
+  const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
 
-  function patch(field: "title" | "subtitle" | "line", value: string) {
-    if (cover.kind !== "capa") return;
-    const next = { ...cover, [field]: value };
-    const pages = montage.pages.some((page) => page.id === cover.id)
-      ? montage.pages.map((page) => (page.id === cover.id ? next : page))
-      : [next, ...montage.pages.filter((page) => page.kind !== "capa")];
-    commit({ ...montage, pages });
-  }
+  useEffect(() => {
+    let cancel = false;
+    void loadDiplomaFile(montageId).then((file) => {
+      if (!cancel) setName(file?.name ?? "");
+    });
+    return () => {
+      cancel = true;
+    };
+  }, [montageId]);
 
-  async function generate() {
+  async function upload(file: File | undefined) {
+    if (!file) return;
     setBusy(true);
     try {
-      const file = await buildDiploma({
-        name: cover.kind === "capa" ? cover.title : graduate?.name ?? "",
-        course: cover.kind === "capa" ? cover.subtitle : graduate?.course ?? "",
-        institution: cover.kind === "capa" ? cover.line : graduate?.institution ?? "",
-      });
-      const slug = (graduate?.name || "diploma")
-        .normalize("NFD")
-        .replace(/[\u0300-\u036f]/g, "")
-        .toLowerCase()
-        .replace(/[^a-z0-9]+/g, "-")
-        .replace(/^-|-$/g, "");
-      download(file, `diploma-${slug || "formatura"}.pdf`);
-      toast.success("Diploma gerado.");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Não foi possível gerar o diploma.");
+      await saveDiplomaFile(montageId, file);
+      setName(file.name);
+      toast.success("Arquivo do diploma guardado neste navegador.");
+    } catch {
+      toast.error("Não foi possível guardar o arquivo do diploma.");
     } finally {
       setBusy(false);
     }
+  }
+
+  async function download() {
+    const file = await loadDiplomaFile(montageId);
+    if (!file) {
+      toast.error("Envie o arquivo do diploma primeiro.");
+      return;
+    }
+    const url = URL.createObjectURL(file.blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = file.name || "diploma";
+    document.body.append(anchor);
+    anchor.click();
+    anchor.remove();
+    URL.revokeObjectURL(url);
   }
 
   return (
@@ -82,22 +72,31 @@ export function DiplomaEditor({
         }
       />
       <section className="space-y-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-        <h2 className="text-sm font-medium">Diploma</h2>
-        <p className="text-sm text-muted-foreground">A lâmina sai com o nome, o curso e a escola do formando.</p>
-        <div className="grid gap-3 sm:grid-cols-2">
-          <Field label="Nome">
-            <Input value={cover.kind === "capa" ? cover.title : ""} onChange={(event) => patch("title", event.target.value)} />
-          </Field>
-          <Field label="Curso e turma">
-            <Input value={cover.kind === "capa" ? cover.subtitle : ""} onChange={(event) => patch("subtitle", event.target.value)} />
-          </Field>
-          <Field label="Escola">
-            <Input value={cover.kind === "capa" ? cover.line : ""} onChange={(event) => patch("line", event.target.value)} />
-          </Field>
+        <h2 className="text-sm font-medium">Arquivo do diploma</h2>
+        <p className="text-sm text-muted-foreground">
+          O diploma não é gerado aqui. Envie o arquivo pronto, em PDF, imagem ou ZIP.
+        </p>
+        <div className="flex flex-wrap items-center gap-2">
+          <label className={buttonVariants({ variant: "outline", className: "h-10 cursor-pointer px-3" })}>
+            {busy ? "Enviando…" : name ? "Trocar arquivo" : "Subir arquivo"}
+            <input
+              type="file"
+              className="sr-only"
+              disabled={busy}
+              onChange={(event) => {
+                const file = event.target.files?.[0];
+                event.target.value = "";
+                void upload(file);
+              }}
+            />
+          </label>
+          {name ? (
+            <Button type="button" variant="outline" onClick={() => void download()}>
+              Baixar
+            </Button>
+          ) : null}
         </div>
-        <Button type="button" disabled={busy} onClick={() => void generate()}>
-          {busy ? "Montando…" : "Gerar diploma"}
-        </Button>
+        <p className="text-sm">{name || "Nenhum arquivo enviado."}</p>
       </section>
     </div>
   );

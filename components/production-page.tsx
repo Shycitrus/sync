@@ -200,10 +200,10 @@ export function ProductionPage() {
           />
         </Field>
         <Field label="Número do contrato">
-          <Input value={contract} onChange={(event) => setContract(event.target.value)} placeholder="CT-1041" className="h-10" />
+          <Input value={contract} onChange={(event) => setContract(event.target.value)} placeholder="Número" className="h-10" />
         </Field>
         <Field label="Nome do formando">
-          <Input value={person} onChange={(event) => setPerson(event.target.value)} placeholder="Marina Duarte" className="h-10" />
+          <Input value={person} onChange={(event) => setPerson(event.target.value)} placeholder="Nome" className="h-10" />
         </Field>
         <Field label="Item vendido">
           <Choice
@@ -404,7 +404,7 @@ function ItemSheet({
               void downloadStudentFile(graduate.id, graduate.fileName).then((status) => {
                 if (status === "saved") toast.success("Arquivo baixado.");
                 else if (status === "example") {
-                  toast.message("Este exemplo só guarda o nome do arquivo. No cadastro de verdade, o arquivo fica neste navegador.");
+                  toast.message("O nome do arquivo está no cadastro, mas o arquivo em si não está neste navegador. Envie de novo.");
                 } else toast.error("Nenhum arquivo neste cadastro.");
               });
             }}

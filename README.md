@@ -1,20 +1,18 @@
-# Prumo Formaturas
+# Sync
 
-Operação de venda de formatura na casa do formando. O vendedor registra álbum, diploma, foto-tela, revista e álbum com estojo, e pode marcar arquivo digital. A venda gera um contrato preenchível, que também é a ordem de serviço. O cadastro do aluno exige um arquivo, e esse arquivo segue para a produção. Cada item segue venda, produção, conferência e envio.
+Da venda ao envio. O vendedor registra álbum, diploma, foto-tela, revista e álbum com estojo na casa do formando. A venda gera o contrato, que também é a ordem de serviço. O arquivo do cadastro segue para a produção.
 
-Os formandos e as vendas de exemplo são da carteira da Prumo Formaturas, em São Paulo. Tudo fica neste navegador. Não há cobrança real, nem acesso à conta do Dropbox: o ZIP só baixa um link que esteja compartilhado com qualquer pessoa.
+As contas e os contratos ficam neste navegador. Não há cobrança real, nem acesso à conta do Dropbox: o ZIP só baixa um link compartilhado com qualquer pessoa.
 
 ## O fluxo
 
-1. **Login.** Admin, vendedor e operador entram com e-mail e senha. O cadastro cria a conta, e a senha pode ser redefinida. O admin vê tudo. O vendedor vê vender, contratos, formandos e só as próprias visitas. O operador vê montagens, produção e formandos.
-2. **Arquivo.** Um arquivo no cadastro basta para seguir. Arquivo digital é só uma caixinha, sem segundo envio.
-3. **Contrato.** O Prumo abre o contrato preenchido. Dá para completar prazo, combinação, assinatura e, se quiser, um link do Dropbox.
-4. **Produção.** Os itens novos entram na produção já com o arquivo do cadastro. Dá para filtrar por escola, ano, mês, contrato, formando e item. A planilha traz finalizado, pendente e atrasado, este depois de 3 meses da venda.
-5. **Montagem.** Revista, álbum e diploma. A revista pode diagramar as fotos no espaço vazio de um ZIP de templates, e essa opção liga e desliga. O álbum sai em booklet saddle stitch. A produção gera uma planilha com finalizado, pendente e atrasado.
-6. **Conferência.** Se o material falhar, volta para produção com o motivo.
-7. **Envio.** Depois da conferência, o item sai com rastreio e pode ser marcado como entregue.
+1. **Login.** Admin, vendedor e operador entram com e-mail e senha. O cadastro cria a conta, e a senha pode ser redefinida. O admin vê a operação. O vendedor vê vender, contratos e só as próprias visitas. O operador vê montagens e produção.
+2. **Visita.** O nome do formando é digitado na hora. A visita de um vendedor não aparece no login de outro.
+3. **Venda.** Um arquivo no cadastro basta. O contrato nasce preenchido.
+4. **Produção.** A fila separa por mês e gera planilha, com finalizado, pendente e atrasado depois de 3 meses da venda.
+5. **Montagem.** A revista sai em booklet saddle stitch, e pode diagramar fotos no espaço vazio de um ZIP de templates. O álbum mostra as fotos importadas ou vindas de um link do Dropbox, permite excluir a selecionada e gera o PDF em 30,5×23,5 cm ou 35,5×26,5 cm. O diploma é o arquivo que se envia, sem gerar uma lâmina.
 
-Para recomeçar, use **Restaurar dados de exemplo** no rodapé do menu.
+Para recomeçar a operação, use **Limpar este navegador** no rodapé do menu. As contas permanecem.
 
 ## Rodar localmente
 
@@ -23,4 +21,4 @@ npm install
 npm run dev
 ```
 
-O servidor de desenvolvimento sobe em [http://127.0.0.1:3847](http://127.0.0.1:3847).
+Abre em [http://127.0.0.1:3847](http://127.0.0.1:3847).

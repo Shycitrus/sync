@@ -120,9 +120,9 @@ export function contractHtml(file: ContractFile): string {
   <main>
     <div class="top">
       <div>
-        <p class="muted">${escapeHtml(STUDIO.legal)} · ${escapeHtml(STUDIO.document)}</p>
+        <p class="muted">${escapeHtml([STUDIO.legal, STUDIO.document].filter(Boolean).join(" · "))}</p>
         <h1>Contrato e ordem de serviço</h1>
-        <p class="muted">${escapeHtml(STUDIO.city)}/${escapeHtml(STUDIO.state)} · ${escapeHtml(STUDIO.phone)}</p>
+        <p class="muted">${escapeHtml([`${STUDIO.city}/${STUDIO.state}`, STUDIO.phone].filter(Boolean).join(" · "))}</p>
       </div>
       <div>
         <p><strong>${escapeHtml(file.number)}</strong></p>
@@ -163,7 +163,7 @@ export function contractHtml(file: ContractFile): string {
       ${signature("Contratante", file.graduate.name, file.signatureGraduate)}
       ${signature("Vendedor", file.seller.name, file.signatureSeller)}
     </div>
-    <p class="foot muted">Minuta de exemplo para a operação da ${escapeHtml(STUDIO.trade)}. Este arquivo acompanha os materiais de cada item no ZIP da ordem de serviço. Revise o texto com o jurídico de vocês antes de usar com cliente.</p>
+    <p class="foot muted">Minuta da operação da ${escapeHtml(STUDIO.trade)}. Este arquivo acompanha os materiais de cada item no ZIP da ordem de serviço. Revise o texto com o jurídico de vocês antes de usar com cliente.</p>
   </main>
 </body>
 </html>`;

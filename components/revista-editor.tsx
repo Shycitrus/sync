@@ -7,6 +7,7 @@ import { Field, PageHeader } from "@/components/bits";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import { imposeBooklet } from "@/lib/booklet";
 import { buildTemplatedRevista, templatesFromZip } from "@/lib/compose";
 import { deleteMontagePhoto, loadMontagePhoto, loadMontageTemplate, saveMontagePhoto, saveMontageTemplate } from "@/lib/files";
 import { coverDraft } from "@/lib/magazine";
@@ -140,8 +141,8 @@ export function RevistaEditor({
     save([...pages, { id: crypto.randomUUID(), kind: "texto", title: "", body: "" }]);
   }
 
-  async function generate() {
-    setBusy("revista");
+  async function generate(booklet: boolean) {
+    setBusy(booklet ? "booklet" : "revista");
     try {
       const file = montage.useTemplates
         ? await (async () => {
@@ -162,8 +163,9 @@ export function RevistaEditor({
             return buildTemplatedRevista(templates, photos);
           })()
         : await buildRevista(pages, (photoId) => loadMontagePhoto(montage.id, photoId));
-      download(file, `revista-${fileSlug(graduate?.name || "formatura")}.pdf`);
-      toast.success(montage.useTemplates ? "Revista diagramada nos templates." : "Revista gerada.");
+      const output = booklet ? await imposeBooklet(await file.arrayBuffer()) : file;
+      download(output, `revista-${booklet ? "booklet-" : ""}${fileSlug(graduate?.name || "formatura")}.pdf`);
+      toast.success(booklet ? "Booklet da revista gerado." : montage.useTemplates ? "Revista diagramada nos templates." : "Revista gerada.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível gerar a revista.");
     } finally {
@@ -348,9 +350,17 @@ export function RevistaEditor({
         <p className="text-sm">
           {pages.length} página{pages.length > 1 ? "s" : ""} nesta ordem
         </p>
-        <Button type="button" disabled={busy === "revista"} onClick={() => void generate()}>
-          {busy === "revista" ? "Montando…" : "Gerar revista"}
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" disabled={busy !== ""} onClick={() => void generate(true)}>
+            {busy === "booklet" ? "Montando…" : "Gerar booklet"}
+          </Button>
+          <Button type="button" variant="outline" disabled={busy !== ""} onClick={() => void generate(false)}>
+            {busy === "revista" ? "Montando…" : "PDF página a página"}
+          </Button>
+        </div>
+        <p className="text-sm text-muted-foreground">
+          O booklet é só da revista: as páginas entram em caderno, duas a duas, na ordem do grampo no meio.
+        </p>
       </section>
     </div>
   );

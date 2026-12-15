@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { toast } from "sonner";
-import { ROLE_LABEL, SAMPLE_PASSWORD, sampleLogins } from "@/lib/accounts";
+import { ROLE_LABEL } from "@/lib/accounts";
 import { useStore } from "@/lib/store";
 import type { Role } from "@/lib/types";
 import { Field } from "@/components/bits";
@@ -56,17 +56,25 @@ export function AuthScreen() {
 
   return (
     <div className="min-h-svh bg-background px-4 py-10 text-foreground">
-      <div className="mx-auto grid w-full max-w-5xl gap-8 lg:grid-cols-[minmax(0,1fr)_320px]">
+      <div className="mx-auto w-full max-w-lg">
         <section className="rounded-2xl bg-card p-5 ring-1 ring-foreground/10 sm:p-8">
-          <p className="text-xs font-medium tracking-wide text-primary uppercase">Prumo Formaturas</p>
-          <h1 className="mt-2 text-2xl font-semibold tracking-tight">
+          <div className="flex items-center gap-3">
+            {/* The Luckie mark is the studio emblem shipped with the app. */}
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img src="/luckie.png" alt="" className="h-14 w-auto rounded-md bg-[#221f1f]" />
+            <span>
+              <span className="block font-[family-name:var(--font-script)] text-4xl leading-none">Sync</span>
+              <span className="mt-1 block text-sm text-muted-foreground">da venda ao envio</span>
+            </span>
+          </div>
+          <h1 className="mt-6 text-2xl font-semibold tracking-tight">
             {mode === "entrar" ? "Entrar" : mode === "cadastrar" ? "Criar conta" : "Redefinir senha"}
           </h1>
           <p className="mt-2 max-w-xl text-sm text-muted-foreground">
             {mode === "entrar"
-              ? "Admin vê a operação inteira. Vendedor registra venda, contrato, formando e as próprias visitas. Operador monta, acompanha a produção e os formandos."
+              ? "Admin vê a operação inteira. Vendedor registra venda, contrato e as próprias visitas. Operador monta e acompanha a produção."
               : mode === "cadastrar"
-                ? "A conta fica neste navegador, junto com a carteira de exemplo. Escolha admin, vendedor ou operador."
+                ? "A conta fica neste navegador. Escolha admin, vendedor ou operador."
                 : "Informe o e-mail da conta e a senha nova. Ela vale neste navegador."}
           </p>
           <form
@@ -154,31 +162,6 @@ export function AuthScreen() {
             </div>
           </form>
         </section>
-        <aside className="rounded-2xl bg-card p-5 ring-1 ring-foreground/10">
-          <h2 className="text-sm font-medium">Logins de exemplo</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Senha de todos: {SAMPLE_PASSWORD}</p>
-          <ul className="mt-4 space-y-2">
-            {sampleLogins().map((login) => (
-              <li key={login.email}>
-                <button
-                  type="button"
-                  className="w-full rounded-lg px-3 py-2 text-left ring-1 ring-foreground/10 hover:ring-primary/40"
-                  onClick={() => {
-                    setMode("entrar");
-                    setEmail(login.email);
-                    setPassword(SAMPLE_PASSWORD);
-                    setError("");
-                  }}
-                >
-                  <span className="block text-sm font-medium">{login.name}</span>
-                  <span className="block text-xs text-muted-foreground">
-                    {ROLE_LABEL[login.role]} · {login.email}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </aside>
       </div>
     </div>
   );

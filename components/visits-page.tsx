@@ -44,7 +44,7 @@ export function VisitsPage() {
           showSeller={!own}
           canSell={own}
           canCancel
-          empty={own ? "Nenhuma visita marcada no seu login." : "Nenhuma visita marcada. Escolha o vendedor, o formando e o dia."}
+          empty={own ? "Nenhuma visita marcada no seu login." : "Nenhuma visita marcada. Digite o nome do formando e o dia."}
         />
       </section>
     </div>
@@ -54,10 +54,9 @@ export function VisitsPage() {
 function ScheduleForm({ preset, lockedSeller }: { preset: string; lockedSeller: boolean }) {
   const { state, scheduleVisit } = useStore();
   const sellers = state?.sellers.filter((person) => person.role === "vendedor") ?? [];
-  const graduates = state?.graduates ?? [];
   const presetOk = sellers.some((seller) => seller.id === preset);
   const [sellerId, setSellerId] = useState(presetOk ? preset : sellers[0]?.id ?? "");
-  const [graduateId, setGraduateId] = useState(graduates[0]?.id ?? "");
+  const [name, setName] = useState("");
   const [on, setOn] = useState(todayStamp());
   const [note, setNote] = useState("");
   const [error, setError] = useState("");
@@ -67,17 +66,21 @@ function ScheduleForm({ preset, lockedSeller }: { preset: string; lockedSeller: 
       className="grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:grid-cols-2"
       onSubmit={(event) => {
         event.preventDefault();
-        const result = scheduleVisit({ sellerId, graduateId, on, note });
+        const result = scheduleVisit({ sellerId, name, on, note });
         if (!result.ok) {
           setError(result.message);
           return;
         }
         setError("");
+        setName("");
         setNote("");
         toast.success(result.message);
       }}
     >
-      {lockedSeller ? null : (
+      {!lockedSeller && sellers.length === 0 ? (
+        <p className="text-sm text-muted-foreground sm:col-span-2">Sem vendedor cadastrado, a visita fica no seu login de admin.</p>
+      ) : null}
+      {lockedSeller || sellers.length === 0 ? null : (
         <Field label="Vendedor">
           <Choice
             value={sellerId}
@@ -86,15 +89,8 @@ function ScheduleForm({ preset, lockedSeller }: { preset: string; lockedSeller: 
           />
         </Field>
       )}
-      <Field label="Formando">
-        <Choice
-          value={graduateId}
-          onValueChange={setGraduateId}
-          options={graduates.map((person) => ({
-            value: person.id,
-            label: `${person.name} · ${person.institution}`,
-          }))}
-        />
+      <Field label="Nome do formando">
+        <Input value={name} onChange={(event) => setName(event.target.value)} placeholder="Nome de quem vai receber a visita" className="h-10" />
       </Field>
       <Field label="Dia">
         <Input type="date" value={on} onChange={(event) => setOn(event.target.value)} className="h-10" />

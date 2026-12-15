@@ -1,13 +1,13 @@
 import type { ItemKind, Payment, Stage } from "@/lib/types";
 
 export const STUDIO = {
-  trade: "Prumo Formaturas",
-  legal: "Prumo Formaturas LTDA",
-  document: "00.000.000/0001-91",
+  trade: "Sync",
+  legal: "Sync",
+  document: "",
   city: "São Paulo",
   state: "SP",
-  phone: "(11) 3456-7890",
-  email: "contato@prumoformaturas.example",
+  phone: "",
+  email: "",
 };
 
 export const PRODUCTS: Record<

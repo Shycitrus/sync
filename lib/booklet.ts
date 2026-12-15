@@ -86,3 +86,24 @@ export async function buildBooklet(pages: (Blob | null)[]): Promise<Blob> {
   const bytes = await pdf.save();
   return new Blob([Uint8Array.from(bytes)], { type: "application/pdf" });
 }
+
+export async function imposeBooklet(bytes: ArrayBuffer): Promise<Blob> {
+  const src = await PDFDocument.load(bytes);
+  const count = src.getPageCount();
+  const total = padToSignature(count);
+  if (total === 0) throw new Error("A revista precisa de ao menos uma página.");
+  const dest = await PDFDocument.create();
+  const embedded = await dest.embedPdf(bytes, Array.from({ length: count }, (_, index) => index));
+  const first = src.getPage(0);
+  const pageW = first.getWidth();
+  const pageH = first.getHeight();
+  for (const side of saddleSides(total)) {
+    const sheet = dest.addPage([pageW * 2, pageH]);
+    const left = embedded[side.left - 1];
+    const right = embedded[side.right - 1];
+    if (left) sheet.drawPage(left, { x: 0, y: 0, width: pageW, height: pageH });
+    if (right) sheet.drawPage(right, { x: pageW, y: 0, width: pageW, height: pageH });
+  }
+  const out = await dest.save();
+  return new Blob([Uint8Array.from(out)], { type: "application/pdf" });
+}
