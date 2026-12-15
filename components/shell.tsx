@@ -239,10 +239,14 @@ export function Shell({ children }: { children: ReactNode }) {
     router.push(hit.href);
   }
 
-  if (!state) return <div className="min-h-svh bg-background" />;
-  if (!viewer) return <AuthScreen />;
+  const gated = !state || !viewer;
 
   return (
+    <>
+    {gated ? <div className="hidden">{children}</div> : null}
+    {gated ? (
+      state && !viewer ? <AuthScreen /> : <div className="min-h-svh bg-background" />
+    ) : (
     <div className="min-h-svh bg-background text-foreground">
       <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex">
         <Brand />
@@ -324,7 +328,7 @@ export function Shell({ children }: { children: ReactNode }) {
           ) : null}
         </header>
         <main className="mx-auto w-full min-w-0 max-w-7xl px-4 py-6 sm:px-6">
-          {canOpen(viewer.role, pathname) ? children : null}
+          {canOpen(viewer.role, pathname) ? children : <div className="hidden">{children}</div>}
         </main>
       </div>
 
@@ -355,5 +359,7 @@ export function Shell({ children }: { children: ReactNode }) {
         </DialogContent>
       </Dialog>
     </div>
+    )}
+    </>
   );
 }
