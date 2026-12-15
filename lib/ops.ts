@@ -497,7 +497,7 @@ function cleanTemplates(templates: MontageTemplate[] | undefined): MontageTempla
 
 export function registerAccount(
   state: State,
-  input: { name: string; email: string; role: Role; salt: string; hash: string; phone?: string },
+  input: { id: string; name: string; email: string; role: Role; phone?: string },
 ): Outcome<{ sellerId: string }> {
   const email = normalizeEmail(input.email);
   if (!emailLooksValid(email)) return fail(state, "Informe um e-mail válido.");
@@ -507,37 +507,15 @@ export function registerAccount(
   if (input.role !== "admin" && input.role !== "vendedor" && input.role !== "operador") {
     return fail(state, "Escolha admin, vendedor ou operador.");
   }
-  if (!input.salt || !input.hash) return fail(state, "Defina uma senha.");
-  const prefix = input.role === "admin" ? "a" : input.role === "operador" ? "o" : "v";
-  const taken = takeId(state, prefix);
-  const seller: Seller = { id: taken.id, name, phone: cleanText(input.phone ?? "", 40), role: input.role };
-  const account: Account = {
-    id: `c-${taken.id}`,
-    sellerId: seller.id,
-    email,
-    salt: input.salt,
-    hash: input.hash,
-  };
+  const id = input.id.trim();
+  if (!/^[aov]-[a-z0-9]+$/i.test(id) || state.sellers.some((seller) => seller.id === id)) {
+    return fail(state, "Não foi possível guardar essa conta neste navegador.");
+  }
+  const seller: Seller = { id, name, phone: cleanText(input.phone ?? "", 40), role: input.role };
+  const account: Account = { id: `c-${id}`, sellerId: id, email };
   return {
-    state: { ...taken.state, sellers: [...taken.state.sellers, seller], accounts: [...taken.state.accounts, account] },
-    result: { ok: true, message: `Conta de ${name} criada.`, data: { sellerId: seller.id } },
-  };
-}
-
-export function replacePassword(
-  state: State,
-  input: { email: string; salt: string; hash: string },
-): Outcome<{ sellerId: string }> {
-  const email = normalizeEmail(input.email);
-  const account = state.accounts.find((item) => item.email === email);
-  if (!account) return fail(state, "Não há conta com esse e-mail.");
-  if (!input.salt || !input.hash) return fail(state, "Defina a nova senha.");
-  return {
-    state: {
-      ...state,
-      accounts: state.accounts.map((item) => (item.email === email ? { ...item, salt: input.salt, hash: input.hash } : item)),
-    },
-    result: { ok: true, message: "Senha redefinida.", data: { sellerId: account.sellerId } },
+    state: { ...state, sellers: [...state.sellers, seller], accounts: [...state.accounts, account] },
+    result: { ok: true, message: `Conta de ${name} criada.`, data: { sellerId: id } },
   };
 }
 

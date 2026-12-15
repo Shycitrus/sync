@@ -17,6 +17,7 @@ export function AuthScreen() {
   const [name, setName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [currentPassword, setCurrentPassword] = useState("");
   const [confirm, setConfirm] = useState("");
   const [role, setRole] = useState<Role>("vendedor");
   const [error, setError] = useState("");
@@ -41,7 +42,7 @@ export function AuthScreen() {
         else toast.success(result.message);
         return;
       }
-      const result = await resetPassword(email, password);
+      const result = await resetPassword(email, password, currentPassword);
       if (!result.ok) setError(result.message);
       else {
         toast.success("Senha redefinida. Entre com a senha nova.");
@@ -74,8 +75,8 @@ export function AuthScreen() {
             {mode === "entrar"
               ? "Admin vê a operação inteira. Vendedor registra venda, contrato e as próprias visitas. Operador monta e acompanha a produção."
               : mode === "cadastrar"
-                ? "A conta fica neste navegador. Escolha admin, vendedor ou operador."
-                : "Informe o e-mail da conta e a senha nova. Ela vale neste navegador."}
+                ? "Na entrada, a conta nova é de vendedor ou operador. Outra conta de admin nasce em Vendedores, com um admin já entrado."
+                : "Informe o e-mail, a senha atual e a senha nova."}
           </p>
           <form
             className="mt-6 grid gap-3"
@@ -98,6 +99,17 @@ export function AuthScreen() {
                 className="h-10"
               />
             </Field>
+            {mode === "redefinir" ? (
+              <Field label="Senha atual">
+                <Input
+                  type="password"
+                  value={currentPassword}
+                  onChange={(event) => setCurrentPassword(event.target.value)}
+                  autoComplete="current-password"
+                  className="h-10"
+                />
+              </Field>
+            ) : null}
             <Field label={mode === "redefinir" ? "Nova senha" : "Senha"}>
               <Input
                 type="password"
@@ -122,7 +134,7 @@ export function AuthScreen() {
               <fieldset className="space-y-2">
                 <legend className="text-sm font-medium">Tipo de conta</legend>
                 <div className="flex flex-wrap gap-2">
-                  {(["admin", "vendedor", "operador"] as const).map((item) => (
+                  {(["vendedor", "operador"] as const).map((item) => (
                     <Button
                       key={item}
                       type="button"

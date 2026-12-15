@@ -12,8 +12,6 @@ const ADMIN = {
   email: "pedrobernardi01@hotmail.com",
   role: "admin" as const,
   phone: "",
-  salt: "prumo-pedro",
-  hash: "d3b4c618e80c4b9fcda29f54cece3b90",
 };
 
 export function sampleAccounts(): Account[] {
@@ -22,8 +20,6 @@ export function sampleAccounts(): Account[] {
       id: `c-${ADMIN.sellerId}`,
       sellerId: ADMIN.sellerId,
       email: ADMIN.email,
-      salt: ADMIN.salt,
-      hash: ADMIN.hash,
     },
   ];
 }

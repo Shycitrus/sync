@@ -1,9 +1,8 @@
 "use client";
 
-import { useSyncExternalStore } from "react";
+import { useEffect, useSyncExternalStore } from "react";
 import { todayStamp } from "@/lib/dates";
 import { normalizeEmail, sampleAccounts, sampleSellers } from "@/lib/accounts";
-import { freshSalt, hashPassword, passwordsMatch } from "@/lib/password";
 import { isMagazinePage } from "@/lib/magazine";
 import {
   advanceItem,
@@ -11,7 +10,6 @@ import {
   cancelVisit,
   placeSale,
   registerAccount,
-  replacePassword,
   returnItem,
   saveGraduate,
   scheduleVisit,
@@ -36,7 +34,8 @@ import type {
 } from "@/lib/types";
 
 const KEY = "prumo.formaturas.v4";
-const SESSION = "prumo.formaturas.session";
+
+type SessionUser = { sellerId: string; role: Role; email: string; name: string; phone: string };
 
 type Snapshot = {
   ready: boolean;
@@ -44,6 +43,7 @@ type Snapshot = {
   notice: string | null;
   focus: Focus;
   viewerId: string | null;
+  sessionKnown: boolean;
 };
 
 const SERVER_SNAPSHOT: Snapshot = {
@@ -52,6 +52,7 @@ const SERVER_SNAPSHOT: Snapshot = {
   notice: null,
   focus: null,
   viewerId: null,
+  sessionKnown: false,
 };
 
 let current = SERVER_SNAPSHOT;
@@ -156,10 +157,12 @@ function isAccount(value: unknown): value is Account {
   return (
     typeof account.id === "string" &&
     typeof account.sellerId === "string" &&
-    typeof account.email === "string" &&
-    typeof account.salt === "string" &&
-    typeof account.hash === "string"
+    typeof account.email === "string"
   );
+}
+
+function stripAccount(account: Account): Account {
+  return { id: account.id, sellerId: account.sellerId, email: normalizeEmail(account.email) };
 }
 
 function withMontages(value: unknown): unknown {
@@ -302,14 +305,22 @@ function migrate(raw: unknown): State | null {
   return isState(next) ? next : null;
 }
 
-function readViewer(state: State): string {
-  try {
-    const saved = localStorage.getItem(SESSION);
-    if (saved && state.sellers.some((person) => person.id === saved)) return saved;
-  } catch {
-    return "";
-  }
-  return "";
+let activeSession: SessionUser | null = null;
+let sessionKnown = false;
+let pullGen = 0;
+
+function adopt(state: State, session: SessionUser): State {
+  const sellers = state.sellers.some((person) => person.id === session.sellerId)
+    ? state.sellers.map((person) =>
+        person.id === session.sellerId
+          ? { ...person, role: session.role, name: session.name || person.name, phone: session.phone || person.phone }
+          : person,
+      )
+    : [...state.sellers, { id: session.sellerId, name: session.name || "Conta", phone: session.phone, role: session.role }];
+  const accounts = state.accounts.some((account) => account.email === session.email)
+    ? state.accounts.map((account) => (account.email === session.email ? { ...account, sellerId: session.sellerId } : account))
+    : [...state.accounts, { id: `c-${session.sellerId}`, sellerId: session.sellerId, email: session.email }];
+  return { ...state, sellers, accounts: accounts.map(stripAccount) };
 }
 
 function load(): Snapshot {
@@ -333,7 +344,8 @@ function load(): Snapshot {
   } catch {
     notice = "Não foi possível ler os dados salvos neste navegador. A operação começou vazia.";
   }
-  current = { ready: true, state, notice, focus: null, viewerId: readViewer(state) };
+  state = { ...state, accounts: state.accounts.map(stripAccount) };
+  current = { ready: true, state, notice, focus: null, viewerId: null, sessionKnown: false };
   try {
     localStorage.setItem(KEY, JSON.stringify(state));
   } catch {
@@ -357,18 +369,74 @@ function getServerSnapshot() {
 }
 
 function commit(next: Snapshot) {
-  current = next;
-  if (next.ready && next.state) {
+  let state = next.state;
+  if (state) {
+    if (activeSession) state = adopt(state, activeSession);
+    state = { ...state, accounts: state.accounts.map(stripAccount) };
+  }
+  const ready: Snapshot = {
+    ...next,
+    state,
+    viewerId: activeSession?.sellerId ?? null,
+    sessionKnown,
+  };
+  current = ready;
+  if (ready.ready && ready.state) {
     try {
-      localStorage.setItem(KEY, JSON.stringify(next.state));
+      localStorage.setItem(KEY, JSON.stringify(ready.state));
     } catch {
       current = {
-        ...next,
+        ...ready,
         notice: "Não há espaço neste navegador para guardar a operação.",
       };
     }
   }
   emit();
+}
+
+async function postJson(path: string, body: object): Promise<
+  | ({ ok: true; message: string } & Partial<SessionUser>)
+  | { ok: false; message: string }
+> {
+  try {
+    const response = await fetch(path, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+    const data = (await response.json().catch(() => ({}))) as Partial<SessionUser> & { message?: string; error?: string };
+    if (!response.ok) return { ok: false, message: data.error || "Não foi possível concluir." };
+    return { ok: true, message: data.message || "Feito.", ...data };
+  } catch {
+    return { ok: false, message: "Não foi possível falar com o Sync." };
+  }
+}
+
+async function pullSession() {
+  if (typeof window === "undefined") return;
+  const gen = ++pullGen;
+  let next: SessionUser | null = null;
+  try {
+    const response = await fetch("/api/auth/session");
+    if (response.ok) {
+      const data = (await response.json()) as Partial<SessionUser>;
+      if (data && typeof data.sellerId === "string" && isRole(data.role) && typeof data.email === "string") {
+        next = {
+          sellerId: data.sellerId,
+          role: data.role,
+          email: data.email,
+          name: typeof data.name === "string" ? data.name : "",
+          phone: typeof data.phone === "string" ? data.phone : "",
+        };
+      }
+    }
+  } catch {
+    next = null;
+  }
+  if (gen !== pullGen) return;
+  activeSession = next;
+  sessionKnown = true;
+  commit({ ...load(), sessionKnown: true });
 }
 
 function run<T extends object>(
@@ -387,8 +455,15 @@ export function dismissNotice() {
   if (current.notice) commit({ ...current, notice: null });
 }
 
+let sessionWatchStarted = false;
+
 export function useStore() {
   const snapshot = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
+  useEffect(() => {
+    if (sessionWatchStarted) return;
+    sessionWatchStarted = true;
+    void pullSession();
+  }, []);
 
   return {
     ready: snapshot.ready,
@@ -396,6 +471,7 @@ export function useStore() {
     notice: snapshot.notice,
     focus: snapshot.focus,
     viewerId: snapshot.viewerId,
+    sessionKnown: snapshot.sessionKnown,
     dismissNotice,
     setFocus: (focus: Focus) => commit({ ...load(), focus }),
     reset: () => {
@@ -414,80 +490,62 @@ export function useStore() {
         state,
         notice: null,
         focus: null,
-        viewerId: readViewer(state),
+        viewerId: activeSession?.sellerId ?? null,
+        sessionKnown,
       });
     },
-    setViewer: (id: string) => {
-      const snapshot = load();
-      if (!snapshot.state?.sellers.some((person) => person.id === id)) return;
-      try {
-        localStorage.setItem(SESSION, id);
-      } catch {
-        snapshot.notice = "Não há espaço neste navegador para guardar quem está usando.";
-      }
-      commit({ ...snapshot, viewerId: id });
-    },
-    logout: () => {
-      try {
-        localStorage.removeItem(SESSION);
-      } catch {
-        /* the next load shows the login again */
-      }
-      commit({ ...load(), viewerId: "" });
+    logout: async () => {
+      await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
+      activeSession = null;
+      sessionKnown = true;
+      pullGen += 1;
+      commit({ ...load(), sessionKnown: true });
     },
     login: async (email: string, password: string) => {
-      const snapshot = load();
-      const account = snapshot.state?.accounts.find((item) => item.email === normalizeEmail(email));
-      if (!account || !(await passwordsMatch(password, account.salt, account.hash))) {
-        return { ok: false as const, message: "E-mail ou senha não conferem." };
-      }
-      try {
-        localStorage.setItem(SESSION, account.sellerId);
-      } catch {
-        return { ok: false as const, message: "Não há espaço neste navegador para guardar o login." };
-      }
-      commit({ ...load(), viewerId: account.sellerId });
+      const result = await postJson("/api/auth/login", { email, password });
+      if (!result.ok) return result;
+      await pullSession();
       return { ok: true as const, message: "Login feito." };
     },
     register: async (input: { name: string; email: string; role: Role; password: string }) => {
+      if (input.role === "admin") return { ok: false as const, message: "Só um admin cria outra conta de admin." };
       if (input.password.length < 3) return { ok: false as const, message: "A senha precisa de pelo menos 3 caracteres." };
-      const salt = freshSalt();
-      const hash = await hashPassword(input.password, salt);
-      const result = run((state) => registerAccount(state, { name: input.name, email: input.email, role: input.role, salt, hash }));
-      if (result.ok && "sellerId" in result.data) {
-        try {
-          localStorage.setItem(SESSION, result.data.sellerId);
-        } catch {
-          return result;
-        }
-        commit({ ...load(), viewerId: result.data.sellerId });
-      }
-      return result;
+      const result = await postJson("/api/auth/register", input);
+      if (!result.ok || !result.sellerId || !isRole(result.role)) return result.ok ? { ok: false as const, message: "Não foi possível criar a conta." } : result;
+      run((state) =>
+        registerAccount(state, {
+          id: result.sellerId ?? "",
+          name: result.name || input.name,
+          email: result.email || input.email,
+          role: result.role ?? input.role,
+          phone: result.phone,
+        }),
+      );
+      await pullSession();
+      return { ok: true as const, message: result.message };
     },
     addAccount: async (input: { name: string; email: string; role: Role; password: string; phone?: string }) => {
       if (input.password.length < 3) return { ok: false as const, message: "A senha precisa de pelo menos 3 caracteres." };
-      const actor = load().state?.sellers.find((person) => person.id === load().viewerId);
-      if (!actor || actor.role !== "admin") {
+      if (activeSession?.role !== "admin") {
         return { ok: false as const, message: "Só o admin cria conta sem sair do próprio login." };
       }
-      const salt = freshSalt();
-      const hash = await hashPassword(input.password, salt);
+      const result = await postJson("/api/auth/register", input);
+      if (!result.ok || !result.sellerId || !isRole(result.role)) {
+        return result.ok ? { ok: false as const, message: "Não foi possível criar a conta." } : result;
+      }
       return run((state) =>
         registerAccount(state, {
-          name: input.name,
-          email: input.email,
-          role: input.role,
-          salt,
-          hash,
-          phone: input.phone,
+          id: result.sellerId ?? "",
+          name: result.name || input.name,
+          email: result.email || input.email,
+          role: result.role ?? input.role,
+          phone: result.phone || input.phone,
         }),
       );
     },
-    resetPassword: async (email: string, password: string) => {
+    resetPassword: async (email: string, password: string, currentPassword = "") => {
       if (password.length < 3) return { ok: false as const, message: "A senha precisa de pelo menos 3 caracteres." };
-      const salt = freshSalt();
-      const hash = await hashPassword(password, salt);
-      return run((state) => replacePassword(state, { email, salt, hash }));
+      return postJson("/api/auth/password", { email, password, currentPassword });
     },
     placeSale: (input: PlaceSaleInput) =>
       run((state, today) => {

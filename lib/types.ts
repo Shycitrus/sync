@@ -71,8 +71,6 @@ export type Account = {
   id: string;
   sellerId: string;
   email: string;
-  salt: string;
-  hash: string;
 };
 
 export type Graduate = {

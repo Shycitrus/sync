@@ -167,7 +167,7 @@ function StoreFoot({ onReset }: { onReset: () => void }) {
 export function Shell({ children }: { children: ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
-  const { state, notice, dismissNotice, setFocus, reset, viewerId, logout } = useStore();
+  const { state, notice, dismissNotice, setFocus, reset, viewerId, sessionKnown, logout } = useStore();
   const [menu, setMenu] = useState(false);
   const [query, setQuery] = useState("");
   const [confirmReset, setConfirmReset] = useState(false);
@@ -235,13 +235,13 @@ export function Shell({ children }: { children: ReactNode }) {
     router.push(hit.href);
   }
 
-  const gated = !state || !viewer;
+  const gated = !state || !sessionKnown || !viewer;
 
   return (
     <>
     {gated ? <div className="hidden">{children}</div> : null}
     {gated ? (
-      state && !viewer ? <AuthScreen /> : <div className="min-h-svh bg-background" />
+      state && sessionKnown && !viewer ? <AuthScreen /> : <div className="min-h-svh bg-background" />
     ) : (
     <div className="min-h-svh bg-background text-foreground">
       <aside className="no-print fixed inset-y-0 left-0 z-30 hidden w-60 flex-col border-r border-sidebar-border bg-sidebar text-sidebar-foreground lg:flex">
@@ -273,7 +273,7 @@ export function Shell({ children }: { children: ReactNode }) {
             <div className="flex shrink-0 items-center gap-2">
               <span className="max-w-28 truncate text-sm sm:max-w-none">{viewer.name}</span>
               <span className="hidden text-xs text-muted-foreground sm:inline">{ROLE_LABEL[viewer.role]}</span>
-              <Button type="button" variant="outline" size="sm" onClick={() => logout()}>
+              <Button type="button" variant="outline" size="sm" onClick={() => void logout()}>
                 Sair
               </Button>
             </div>
