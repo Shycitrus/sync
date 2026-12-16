@@ -3,6 +3,7 @@ import { Suspense, type ReactNode } from "react";
 import { DM_Sans, Geist_Mono, Great_Vibes } from "next/font/google";
 import { Providers } from "@/components/providers";
 import { Shell } from "@/components/shell";
+import { TINT_BOOT } from "@/lib/tint";
 import "./globals.css";
 
 const sans = DM_Sans({
@@ -31,8 +32,9 @@ export const metadata: Metadata = {
 
 export default function RootLayout({ children }: { children: ReactNode }) {
   return (
-    <html lang="pt-BR" className={`${sans.variable} ${mono.variable} ${script.variable} h-full antialiased`}>
+    <html lang="pt-BR" className={`${sans.variable} ${mono.variable} ${script.variable} h-full antialiased`} suppressHydrationWarning>
       <body className="min-h-full">
+        <script dangerouslySetInnerHTML={{ __html: TINT_BOOT }} />
         <Providers>
           <Suspense fallback={<div className="min-h-svh bg-background" />}>
             <Shell>{children}</Shell>

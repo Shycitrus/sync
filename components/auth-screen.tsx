@@ -6,6 +6,7 @@ import { ROLE_LABEL } from "@/lib/accounts";
 import { useStore } from "@/lib/store";
 import type { Role } from "@/lib/types";
 import { Field } from "@/components/bits";
+import { TintPicker } from "@/components/tint-picker";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
@@ -173,6 +174,9 @@ export function AuthScreen() {
               )}
             </div>
           </form>
+          <div className="mt-6 border-t pt-4">
+            <TintPicker surface="page" />
+          </div>
         </section>
       </div>
     </div>

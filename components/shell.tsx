@@ -18,6 +18,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { AuthScreen } from "@/components/auth-screen";
+import { TintPicker } from "@/components/tint-picker";
 import { ROLE_LABEL } from "@/lib/accounts";
 import { canOpen, homeFor } from "@/lib/access";
 import { STUDIO } from "@/lib/catalog";
@@ -153,6 +154,9 @@ function StoreFoot({ onReset }: { onReset: () => void }) {
       <p className="px-1 text-xs text-sidebar-foreground/55">
         {STUDIO.city}/{STUDIO.state} · neste navegador
       </p>
+      <div className="mt-3">
+        <TintPicker />
+      </div>
       <button
         type="button"
         onClick={onReset}
