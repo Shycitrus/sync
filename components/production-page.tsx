@@ -18,8 +18,8 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { albumPace, albumPaceClass, albumPaceLabel, isAlbum } from "@/lib/album";
-import { BOARD_STAGES, PRODUCT_ORDER, PRODUCTS, STAGES, isStage, osNumber } from "@/lib/catalog";
-import { buildSheet, sheetStatus } from "@/lib/sheet";
+import { BOARD_STAGES, PRODUCT_ORDER, PRODUCTS, STAGES, STUDIO, isStage, osNumber } from "@/lib/catalog";
+import { buildProductionReport } from "@/lib/report-xlsx";
 import { todayStamp } from "@/lib/dates";
 import { downloadStudentFile } from "@/lib/files";
 import { formatDay, formatMonth } from "@/lib/format";
@@ -99,28 +99,37 @@ export function ProductionPage() {
   const inStage = filtered.filter((card) => card.item.stage === stage);
   const visible = inStage;
 
-  function exportSheet() {
-    const rows = [
-      ["Formando", "Escola", "Contrato", "Item", "Mês", "Ano", "Status", "Etapa"],
-      ...filtered.map((card) => {
+  async function exportSheet() {
+    const albums = filtered.filter((card) => isAlbum(card.item.kind));
+    const schoolsInSheet = [...new Set(albums.map((card) => findGraduate(current, card.sale.graduateId)?.institution ?? "").filter(Boolean))];
+    const unidade = schoolValue !== "todas" ? schoolValue : schoolsInSheet.length === 1 ? schoolsInSheet[0] : "Todas";
+    const rows = albums
+      .map((card) => {
         const graduate = findGraduate(current, card.sale.graduateId);
-        return [
-          graduate?.name ?? "",
-          graduate?.institution ?? "",
-          card.sale.number,
-          PRODUCTS[card.item.kind].label,
-          formatMonth(card.sale.createdOn),
-          card.sale.createdOn.slice(0, 4),
-          sheetStatus(card.sale.createdOn, card.item.stage, today),
-          STAGES[card.item.stage].label,
-        ];
-      }),
-    ];
-    const blob = new Blob([buildSheet(rows)], { type: "text/csv;charset=utf-8" });
+        const montage = current.montages.find((entry) => entry.itemId === card.item.id);
+        const photos = montage?.photos.length ?? 0;
+        return {
+          name: (graduate?.name ?? "Formando").toLocaleUpperCase("pt-BR"),
+          files: photos > 0 ? photos : graduate?.fileName ? 1 : 0,
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
+    const blob = await buildProductionReport({
+      empresa: STUDIO.trade,
+      unidade,
+      data: formatDay(today),
+      rows,
+    });
     const url = URL.createObjectURL(blob);
     const anchor = document.createElement("a");
+    const slug = unidade
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/[^a-z0-9]+/g, "-")
+      .replace(/^-|-$/g, "");
     anchor.href = url;
-    anchor.download = "producao.csv";
+    anchor.download = `relatorio-${slug || "producao"}-${today}.xlsx`;
     document.body.append(anchor);
     anchor.click();
     anchor.remove();
@@ -146,9 +155,9 @@ export function ProductionPage() {
       <PageHeader
         eyebrow="Fila"
         title="Produção"
-        description="Filtre por escola, contrato, formando, item, mês ou ano. A planilha marca finalizado, pendente ou atrasado depois de 3 meses da venda."
+        description="Filtre por escola, contrato, formando, item, mês ou ano. A planilha segue o relatório de álbuns: empresa, unidade, data, quantidades e o nome de cada um."
         actions={
-          <Button type="button" variant="outline" onClick={exportSheet}>
+          <Button type="button" variant="outline" onClick={() => void exportSheet()}>
             Gerar planilha
           </Button>
         }

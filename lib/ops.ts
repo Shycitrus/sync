@@ -8,6 +8,7 @@ import type {
   ContractPatch,
   Graduate,
   GraduateDraft,
+  ItemKind,
   MagazinePage,
   Montage,
   MontageTemplate,
@@ -548,39 +549,44 @@ function cleanPages(pages: MagazinePage[] | undefined, photoIds: Set<string>): M
         caption: clip(page.caption, 180),
       });
     }
-    if (cleaned.length >= 32) break;
   }
   return cleaned;
+}
+
+function assemblyKind(kind: string | undefined): kind is ItemKind {
+  return kind === "album" || kind === "album_estojo" || kind === "revista" || kind === "diploma" || kind === "foto_tela";
 }
 
 export function updateMontage(state: State, input: { actorId: string; montage: Montage }): Outcome<{ id: string }> {
   const actor = findSeller(state, input.actorId);
   if (!actor) return fail(state, "Entre com um login para montar.");
-  const sale = findSale(state, input.montage.saleId);
-  if (!sale) return fail(state, "Contrato não encontrado.");
-  if (actor.role === "vendedor" && sale.sellerId !== actor.id) {
-    return fail(state, "Essa montagem é de outro vendedor.");
-  }
-  const item = sale.items.find((entry) => entry.id === input.montage.itemId);
-  if (!item) return fail(state, "Item não encontrado.");
-  if (
-    item.kind !== "album" &&
-    item.kind !== "album_estojo" &&
-    item.kind !== "revista" &&
-    item.kind !== "diploma" &&
-    item.kind !== "foto_tela"
-  ) {
-    return fail(state, "Esse item não entra em montagem.");
+  const sale = input.montage.saleId ? findSale(state, input.montage.saleId) : null;
+  let kind: ItemKind;
+  let saleId = "";
+  let itemId = input.montage.itemId || input.montage.id;
+  if (input.montage.saleId) {
+    if (!sale) return fail(state, "Contrato não encontrado.");
+    const item = sale.items.find((entry) => entry.id === input.montage.itemId);
+    if (!item) return fail(state, "Item não encontrado.");
+    if (!assemblyKind(item.kind)) return fail(state, "Esse item não entra em montagem.");
+    kind = item.kind;
+    saleId = sale.id;
+    itemId = item.id;
+  } else {
+    if (!assemblyKind(input.montage.kind)) return fail(state, "Escolha revista, álbum, diploma ou foto-tela.");
+    kind = input.montage.kind;
+    itemId = input.montage.id || input.montage.itemId;
   }
   const photos = input.montage.photos
     .filter((photo) => photo.id && photo.name)
-    .slice(0, 60)
     .map((photo) => ({ id: photo.id, name: photo.name.slice(0, 120) }));
   const ids = new Set(photos.map((photo) => photo.id));
   const montage: Montage = {
-    id: input.montage.itemId,
-    saleId: sale.id,
-    itemId: item.id,
+    id: itemId,
+    saleId,
+    itemId,
+    kind,
+    title: clip(input.montage.title ?? "", 80),
     photos,
     excluded: input.montage.excluded.filter((id) => ids.has(id)),
     canvasFormat: input.montage.canvasFormat === "40x30" ? "40x30" : "30x40",

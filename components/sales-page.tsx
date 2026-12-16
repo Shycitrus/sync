@@ -8,20 +8,28 @@ import { findGraduate, findSeller } from "@/lib/lookup";
 import { useStore } from "@/lib/store";
 import { saleTotal } from "@/lib/totals";
 import { Money, PageHeader, Pending, StagePill } from "@/components/bits";
+import { Choice } from "@/components/choice";
 import { buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 
 export function SalesPage() {
   const { ready, state, viewerId } = useStore();
   const [query, setQuery] = useState("");
+  const [sellerId, setSellerId] = useState("todos");
   if (!ready || !state) return <Pending />;
   const viewer = state.sellers.find((person) => person.id === viewerId) ?? null;
+  const admin = viewer?.role === "admin";
   const term = query.trim().toLocaleLowerCase("pt-BR");
+  const sellers = state.sellers
+    .filter((person) => state.sales.some((sale) => sale.sellerId === person.id))
+    .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
   const sales = state.sales.filter((sale) => {
     if (viewer?.role === "vendedor" && sale.sellerId !== viewer.id) return false;
+    if (admin && sellerId !== "todos" && sale.sellerId !== sellerId) return false;
     if (!term) return true;
     const graduate = findGraduate(state, sale.graduateId);
-    const hay = `${sale.number} ${graduate?.name ?? ""} ${graduate?.course ?? ""}`.toLocaleLowerCase("pt-BR");
+    const seller = findSeller(state, sale.sellerId);
+    const hay = `${sale.number} ${graduate?.name ?? ""} ${graduate?.course ?? ""} ${admin ? seller?.name ?? "" : ""}`.toLocaleLowerCase("pt-BR");
     return hay.includes(term);
   });
 
@@ -37,13 +45,27 @@ export function SalesPage() {
           </Link>
         }
       />
-      <Input
-        value={query}
-        onChange={(event) => setQuery(event.target.value)}
-        placeholder="Buscar por contrato, formando ou curso"
-        aria-label="Buscar contratos"
-        className="h-10 max-w-md bg-card"
-      />
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+        <Input
+          value={query}
+          onChange={(event) => setQuery(event.target.value)}
+          placeholder={admin ? "Buscar por contrato, formando, curso ou vendedor" : "Buscar por contrato, formando ou curso"}
+          aria-label="Buscar contratos"
+          className="h-10 max-w-md bg-card"
+        />
+        {admin ? (
+          <Choice
+            value={sellerId}
+            onValueChange={setSellerId}
+            label="Vendedor"
+            className="h-10 w-full sm:w-64"
+            options={[
+              { value: "todos", label: "Todos os vendedores" },
+              ...sellers.map((seller) => ({ value: seller.id, label: seller.name })),
+            ]}
+          />
+        ) : null}
+      </div>
       {sales.length === 0 ? (
         <p className="rounded-xl bg-card px-4 py-8 text-sm text-muted-foreground ring-1 ring-foreground/10">
           Nenhum contrato com esse filtro.

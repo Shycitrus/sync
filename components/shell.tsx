@@ -67,6 +67,7 @@ function navFor(role: Role): NavItem[] {
     return [
       { href: "/vender", label: "Vender", icon: PenLineIcon },
       { href: "/vendas", label: "Contratos", icon: FileTextIcon, badge: "venda" },
+      { href: "/montagens", label: "Montagens", icon: LayersIcon },
       { href: "/visitas", label: "Visitas", icon: CalendarIcon, badge: "visitas" },
     ];
   }

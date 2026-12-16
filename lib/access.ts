@@ -9,7 +9,12 @@ export function homeFor(role: Role): string {
 export function canOpen(role: Role, pathname: string): boolean {
   if (role === "admin") return true;
   if (role === "vendedor") {
-    return pathname === "/vender" || pathname.startsWith("/vendas") || pathname.startsWith("/visitas");
+    return (
+      pathname === "/vender" ||
+      pathname.startsWith("/vendas") ||
+      pathname.startsWith("/visitas") ||
+      pathname.startsWith("/montagens")
+    );
   }
   return pathname.startsWith("/montagens") || pathname.startsWith("/producao");
 }

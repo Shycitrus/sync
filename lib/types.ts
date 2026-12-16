@@ -54,6 +54,8 @@ export type Montage = {
   id: string;
   saleId: string;
   itemId: string;
+  kind?: ItemKind;
+  title?: string;
   photos: MontagePhoto[];
   excluded: string[];
   canvasFormat: CanvasFormat;

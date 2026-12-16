@@ -27,7 +27,6 @@ export async function imagesFromStudentFile(file: { name: string; blob: Blob }):
     const name = entry.name.split("/").pop() || "foto.jpg";
     const raw = await entry.async("blob");
     found.push({ name, blob: raw.type ? raw : new Blob([raw], { type: typeFromName(name) }) });
-    if (found.length >= 60) break;
   }
   return found;
 }

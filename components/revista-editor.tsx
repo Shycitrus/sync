@@ -115,29 +115,18 @@ export function RevistaEditor({
       toast.error("Envie fotos em JPG, PNG ou WebP.");
       return;
     }
-    const room = 32 - pages.length;
-    if (room <= 0) {
-      toast.error("A revista aceita até 32 páginas.");
-      return;
-    }
-    const slice = images.slice(0, room);
     const addedPages: MagazinePage[] = [];
     const addedPhotos = [];
-    for (const file of slice) {
+    for (const file of images) {
       const id = crypto.randomUUID();
       await saveMontagePhoto(montage.id, id, file);
       addedPhotos.push({ id, name: file.name.slice(0, 120) || "foto.jpg" });
       addedPages.push({ id: crypto.randomUUID(), kind: "foto", photoId: id, caption: "" });
     }
     save([...pages, ...addedPages], [...montage.photos, ...addedPhotos]);
-    if (images.length > room) toast.message("Entraram só as fotos que cabem. O limite é 32 páginas.");
   }
 
   function addText() {
-    if (pages.length >= 32) {
-      toast.error("A revista aceita até 32 páginas.");
-      return;
-    }
     save([...pages, { id: crypto.randomUUID(), kind: "texto", title: "", body: "" }]);
   }
 

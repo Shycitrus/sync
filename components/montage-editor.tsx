@@ -16,13 +16,19 @@ import { imagesFromStudentFile } from "@/lib/photo-sources";
 import { DiplomaEditor } from "@/components/diploma-editor";
 import { RevistaEditor } from "@/components/revista-editor";
 import { useStore } from "@/lib/store";
-import type { AlbumFormat, CanvasFit, CanvasFormat, Montage } from "@/lib/types";
+import type { AlbumFormat, CanvasFit, CanvasFormat, ItemKind, Montage } from "@/lib/types";
 
-function blankMontage(saleId: string, itemId: string): Montage {
+function mountable(kind: string | undefined): kind is ItemKind {
+  return kind === "album" || kind === "album_estojo" || kind === "revista" || kind === "diploma" || kind === "foto_tela";
+}
+
+function blankMontage(saleId: string, itemId: string, kind: ItemKind, title = ""): Montage {
   return {
     id: itemId,
     saleId,
     itemId,
+    kind,
+    title,
     photos: [],
     excluded: [],
     canvasFormat: "30x40",
@@ -59,34 +65,53 @@ function download(blob: Blob, name: string) {
 }
 
 export function MontageEditor({ itemId }: { itemId: string }) {
-  const { ready, state, viewerId, updateMontage } = useStore();
+  const { ready, state, updateMontage } = useStore();
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState("");
   if (!ready || !state) return <Pending />;
   const job = state.sales.flatMap((sale) => sale.items.map((item) => ({ sale, item }))).find((entry) => entry.item.id === itemId);
-  const viewer = state.sellers.find((person) => person.id === viewerId) ?? null;
-  if (!job) return <p className="text-sm text-muted-foreground">Montagem não encontrada.</p>;
-  if (viewer?.role === "vendedor" && job.sale.sellerId !== viewer.id) {
-    return <p className="text-sm text-muted-foreground">Essa montagem é de outro vendedor.</p>;
-  }
-  const stored = state.montages.find((entry) => entry.itemId === itemId) ?? null;
-  const montage = stored ?? blankMontage(job.sale.id, job.item.id);
-  const graduate = findGraduate(state, job.sale.graduateId);
-  const album = job.item.kind === "album" || job.item.kind === "album_estojo";
-  const canvas = job.item.kind === "foto_tela";
+  const stored = state.montages.find((entry) => entry.id === itemId || entry.itemId === itemId) ?? null;
+  const kind = job && mountable(job.item.kind) ? job.item.kind : stored?.kind && mountable(stored.kind) ? stored.kind : null;
+  if (!kind) return <p className="text-sm text-muted-foreground">Montagem não encontrada.</p>;
+  const assembly: ItemKind = kind;
+  const montage = stored ?? blankMontage(job?.sale.id ?? "", itemId, kind);
+  const graduate = job ? findGraduate(state, job.sale.graduateId) : null;
+  const album = kind === "album" || kind === "album_estojo";
+  const canvas = kind === "foto_tela";
+  const loose = !job;
 
   function commit(next: Montage) {
-    const result = updateMontage(next);
+    const result = updateMontage({ ...next, kind: assembly, title: next.title ?? montage.title ?? "" });
     if (!result.ok) toast.error(result.message);
   }
 
-  const heading = `${PRODUCTS[job.item.kind].label} · ${graduate?.name ?? "Formando"}`;
-  const detail = `${osNumber(job.sale.number, job.item.kind)} · ${graduate?.institution || "Escola"}`;
-  if (job.item.kind === "revista") {
-    return <RevistaEditor montage={montage} graduate={graduate} title={heading} description={detail} commit={commit} />;
+  const heading = loose ? montage.title || PRODUCTS[kind].label : `${PRODUCTS[kind].label} · ${graduate?.name ?? "Formando"}`;
+  const detail = loose ? "Montagem livre, sem contrato." : `${osNumber(job.sale.number, kind)} · ${graduate?.institution || "Escola"}`;
+  const nameField = loose ? (
+    <Field label="Nome da montagem">
+      <Input
+        value={montage.title ?? ""}
+        placeholder={PRODUCTS[kind].label}
+        onChange={(event) => commit({ ...montage, title: event.target.value })}
+        className="h-10 max-w-md bg-card"
+      />
+    </Field>
+  ) : null;
+  if (kind === "revista") {
+    return (
+      <div className="space-y-6">
+        {nameField}
+        <RevistaEditor montage={montage} graduate={graduate} title={heading} description={detail} commit={commit} />
+      </div>
+    );
   }
-  if (job.item.kind === "diploma") {
-    return <DiplomaEditor montageId={montage.id} title={heading} description={detail} />;
+  if (kind === "diploma") {
+    return (
+      <div className="space-y-6">
+        {nameField}
+        <DiplomaEditor montageId={montage.id} title={heading} description={detail} />
+      </div>
+    );
   }
 
   async function addFiles(list: File[]) {
@@ -105,14 +130,8 @@ export function MontageEditor({ itemId }: { itemId: string }) {
       toast.error("Envie fotos em JPG, PNG ou WebP.");
       return;
     }
-    const room = 60 - montage.photos.length;
-    if (room <= 0) {
-      toast.error("A montagem aceita até 60 fotos.");
-      return;
-    }
-    const slice = images.slice(0, room);
     const added = [];
-    for (const file of slice) {
+    for (const file of images) {
       const id = crypto.randomUUID();
       await saveMontagePhoto(montage.id, id, file);
       added.push({ id, name: file.name.slice(0, 120) || "foto.jpg" });
@@ -122,7 +141,6 @@ export function MontageEditor({ itemId }: { itemId: string }) {
       photos: [...montage.photos, ...added],
       canvasPhotoId: montage.canvasPhotoId || added[0]?.id || "",
     });
-    if (images.length > room) toast.message("Entraram só as primeiras fotos. O limite é 60.");
   }
 
   async function importCadastro() {
@@ -148,7 +166,9 @@ export function MontageEditor({ itemId }: { itemId: string }) {
   }
 
   return (
-    <EditorBody
+    <div className="space-y-6">
+      {nameField}
+      <EditorBody
       montage={montage}
       urls={urls}
       setUrls={setUrls}
@@ -157,8 +177,8 @@ export function MontageEditor({ itemId }: { itemId: string }) {
       album={album}
       canvas={canvas}
       graduateName={graduate?.name ?? ""}
-      title={`${PRODUCTS[job.item.kind].label} · ${graduate?.name ?? "Formando"}`}
-      description={`${osNumber(job.sale.number, job.item.kind)} · ${graduate?.institution || "Escola"}`}
+      title={heading}
+      description={detail}
       commit={commit}
       addFiles={addFiles}
       importCadastro={importCadastro}
@@ -173,6 +193,7 @@ export function MontageEditor({ itemId }: { itemId: string }) {
         });
       }}
     />
+    </div>
   );
 }
 
@@ -334,9 +355,11 @@ function EditorBody({
               }}
             />
           </label>
-          <Button type="button" variant="outline" disabled={busy === "arquivo"} onClick={() => void importCadastro()}>
-            {busy === "arquivo" ? "Lendo arquivo…" : "Usar arquivo do cadastro"}
-          </Button>
+          {graduateName ? (
+            <Button type="button" variant="outline" disabled={busy === "arquivo"} onClick={() => void importCadastro()}>
+              {busy === "arquivo" ? "Lendo arquivo…" : "Usar arquivo do cadastro"}
+            </Button>
+          ) : null}
         </div>
         {album ? (
           <div className="flex flex-col gap-2 sm:flex-row">
