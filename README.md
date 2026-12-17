@@ -10,7 +10,7 @@ Os contratos ficam neste navegador. A senha fica no servidor, e a sessão não �
 2. **Visita.** O nome do formando é digitado na hora. A visita de um vendedor não aparece no login de outro.
 3. **Venda.** Um arquivo no cadastro basta. O contrato nasce preenchido.
 4. **Produção.** A fila separa por mês. A planilha sai no modelo do relatório: empresa, unidade, data, quantidade de álbuns, quantidade de fotos e o nome de cada álbum. O cartão do álbum fica vermelho depois de 3 meses da venda.
-5. **Montagem.** A aba é livre: revista, álbum, diploma e foto-tela abrem sem contrato e sem filtro de vendedor. A revista sai em booklet saddle stitch, e pode diagramar fotos no espaço vazio de um ZIP de templates. O álbum mostra as fotos importadas ou vindas de um link do Dropbox, permite excluir a selecionada e gera o PDF em 30,5×23,5 cm ou 35,5×26,5 cm. O diploma é o arquivo que se envia, sem gerar uma lâmina.
+5. **Montagem.** A aba é livre: revista, álbum, diploma e foto-tela abrem sem contrato e sem filtro de vendedor. Na revista, as fotos soltas viram páginas e o livro folheia sozinho; o PDF sai em booklet saddle stitch, e pode diagramar fotos no espaço vazio de um ZIP de templates. O álbum mostra as fotos importadas ou vindas de um link do Dropbox, permite excluir a selecionada e gera o PDF em 30,5×23,5 cm ou 35,5×26,5 cm. O diploma é o arquivo que se envia, sem gerar uma lâmina.
 
 Para recomeçar a operação, use **Limpar este navegador** no rodapé do menu. As contas permanecem. A cor do site também fica só neste navegador, no mesmo rodapé e na tela de entrada.
 

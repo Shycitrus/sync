@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { Field, PageHeader } from "@/components/bits";
+import { Flipbook } from "@/components/flipbook";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
@@ -174,6 +175,8 @@ export function RevistaEditor({
           </Link>
         }
       />
+
+      <Flipbook pages={pages} urls={urls} onFiles={(files) => void addPhotos(files)} />
 
       <section className="space-y-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
         <h2 className="text-sm font-medium">Diagramação</h2>
