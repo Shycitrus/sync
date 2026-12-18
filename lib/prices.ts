@@ -3,17 +3,19 @@ import type { PriceBook, PriceKey, PriceTable } from "@/lib/types";
 
 export const PRICE_KEYS: PriceKey[] = ["album", "diploma", "foto_tela", "revista", "album_estojo", "digital"];
 
-export const DIGITAL_PRICE = 120;
+export const OPEN_PRICE = "A definir";
 
-export function defaultPriceTable(): PriceTable {
-  return {
-    album: PRODUCTS.album.price,
-    diploma: PRODUCTS.diploma.price,
-    foto_tela: PRODUCTS.foto_tela.price,
-    revista: PRODUCTS.revista.price,
-    album_estojo: PRODUCTS.album_estojo.price,
-    digital: DIGITAL_PRICE,
-  };
+const LEGACY_PRICE: Record<PriceKey, number> = {
+  album: PRODUCTS.album.price,
+  diploma: PRODUCTS.diploma.price,
+  foto_tela: PRODUCTS.foto_tela.price,
+  revista: PRODUCTS.revista.price,
+  album_estojo: PRODUCTS.album_estojo.price,
+  digital: 120,
+};
+
+export function emptyPriceBook(): PriceBook {
+  return { all: {}, users: {}, settled: true };
 }
 
 export function defaultClauses(): string[] {
@@ -25,10 +27,11 @@ export function priceLabel(key: PriceKey): string {
   return PRODUCTS[key].label;
 }
 
-export function priceFor(book: PriceBook, sellerId: string, key: PriceKey): number {
+export function priceFor(book: Pick<PriceBook, "all" | "users">, sellerId: string, key: PriceKey): number | null {
   const own = book.users[sellerId]?.[key];
   if (typeof own === "number") return own;
-  return book.all[key];
+  const shared = book.all[key];
+  return typeof shared === "number" ? shared : null;
 }
 
 function money(value: unknown): number | null {
@@ -36,11 +39,19 @@ function money(value: unknown): number | null {
   return Math.round(value * 100) / 100;
 }
 
+function dropLegacy(table: PriceTable): PriceTable {
+  const next: PriceTable = { ...table };
+  for (const key of PRICE_KEYS) {
+    if (next[key] === LEGACY_PRICE[key]) delete next[key];
+  }
+  return next;
+}
+
 export function normalizeBook(value: unknown): PriceBook {
-  const all = defaultPriceTable();
+  const all: PriceTable = {};
   const users: PriceBook["users"] = {};
-  if (!value || typeof value !== "object") return { all, users };
-  const record = value as { all?: unknown; users?: unknown };
+  if (!value || typeof value !== "object") return emptyPriceBook();
+  const record = value as { all?: unknown; users?: unknown; settled?: unknown };
   if (record.all && typeof record.all === "object") {
     const row = record.all as Record<string, unknown>;
     for (const key of PRICE_KEYS) {
@@ -51,7 +62,7 @@ export function normalizeBook(value: unknown): PriceBook {
   if (record.users && typeof record.users === "object") {
     for (const [id, row] of Object.entries(record.users as Record<string, unknown>)) {
       if (!/^[a-z0-9-]{2,40}$/i.test(id) || !row || typeof row !== "object") continue;
-      const next: Partial<PriceTable> = {};
+      const next: PriceTable = {};
       const source = row as Record<string, unknown>;
       for (const key of PRICE_KEYS) {
         const number = money(source[key]);
@@ -60,7 +71,13 @@ export function normalizeBook(value: unknown): PriceBook {
       if (Object.keys(next).length > 0) users[id] = next;
     }
   }
-  return { all, users };
+  if (record.settled === true) return { all, users, settled: true };
+  const cleanedUsers: PriceBook["users"] = {};
+  for (const [id, row] of Object.entries(users)) {
+    const next = dropLegacy(row);
+    if (Object.keys(next).length > 0) cleanedUsers[id] = next;
+  }
+  return { all: dropLegacy(all), users: cleanedUsers, settled: true };
 }
 
 export function normalizeClauses(value: unknown): string[] {

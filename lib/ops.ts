@@ -560,9 +560,10 @@ export function setAccountRole(state: State, input: { email: string; role: Role 
 }
 
 function readPriceTable(raw: Partial<Record<PriceKey, number>>): PriceTable | null {
-  const table = {} as PriceTable;
+  const table: PriceTable = {};
   for (const key of PRICE_KEYS) {
-    const priced = cleanMoney(raw[key] ?? -1);
+    if (raw[key] === undefined) continue;
+    const priced = cleanMoney(raw[key]);
     if (priced === null) return null;
     table[key] = priced;
   }
@@ -579,7 +580,7 @@ export function setPrices(
     const table = input.table ? readPriceTable(input.table) : null;
     if (!table) return fail(state, "Um dos preços não está válido.");
     return {
-      state: { ...state, prices: { ...state.prices, all: table } },
+      state: { ...state, prices: { ...state.prices, all: table, settled: true } },
       result: { ok: true, message: "Preços de todos atualizados.", data: {} },
     };
   }
@@ -595,9 +596,16 @@ export function setPrices(
   }
   const table = readPriceTable(input.table);
   if (!table) return fail(state, "Um dos preços não está válido.");
+  const users = { ...state.prices.users };
+  if (Object.keys(table).length === 0) delete users[person.id];
+  else users[person.id] = table;
   return {
-    state: { ...state, prices: { ...state.prices, users: { ...state.prices.users, [person.id]: table } } },
-    result: { ok: true, message: `Preços de ${person.name} atualizados.`, data: {} },
+    state: { ...state, prices: { ...state.prices, users, settled: true } },
+    result: {
+      ok: true,
+      message: Object.keys(table).length === 0 ? `${person.name} volta a usar o preço de todos.` : `Preços de ${person.name} atualizados.`,
+      data: {},
+    },
   };
 }
 

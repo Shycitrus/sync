@@ -41,15 +41,17 @@ function PricingEditor() {
       <PageHeader
         eyebrow="Admin"
         title="Precificação"
-        description="O preço de todos vale para quem não tem um preço próprio. O preço de uma pessoa entra na venda dela no lugar do preço geral."
+        description="O preço de todos vale para quem não tem um preço próprio. Enquanto um valor não for gravado, a venda mostra A definir."
       />
       <form
         className="grid max-w-xl gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10"
         onSubmit={(event) => {
           event.preventDefault();
-          const table = {} as PriceTable;
+          const table: PriceTable = {};
           for (const key of PRICE_KEYS) {
-            const number = parseDecimal(draft[key]);
+            const text = draft[key].trim();
+            if (!text) continue;
+            const number = parseDecimal(text);
             if (number === null) {
               setError(`O preço de ${priceLabel(key)} não está válido.`);
               return;
@@ -84,6 +86,7 @@ function PricingEditor() {
             <Input
               inputMode="decimal"
               value={draft[key]}
+              placeholder="A definir"
               onChange={(event) => setDraft((current) => ({ ...current, [key]: event.target.value }))}
               className="h-10"
             />
@@ -123,11 +126,12 @@ function PricingEditor() {
   );
 }
 
-function draftFor(book: { all: PriceTable; users: Record<string, Partial<PriceTable>> } | undefined, who: string): Record<PriceKey, string> {
-  const empty = { all: { album: 0, diploma: 0, foto_tela: 0, revista: 0, album_estojo: 0, digital: 0 }, users: {} };
-  const source = book ?? empty;
-  return Object.fromEntries(PRICE_KEYS.map((key) => [key, moneyInput(priceFor(source, who === "todos" ? "" : who, key))])) as Record<
-    PriceKey,
-    string
-  >;
+function draftFor(book: { all: PriceTable; users: Record<string, PriceTable> } | undefined, who: string): Record<PriceKey, string> {
+  const source = book ?? { all: {}, users: {} };
+  return Object.fromEntries(
+    PRICE_KEYS.map((key) => {
+      const value = priceFor(source, who === "todos" ? "" : who, key);
+      return [key, value === null ? "" : moneyInput(value)];
+    }),
+  ) as Record<PriceKey, string>;
 }

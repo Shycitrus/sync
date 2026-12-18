@@ -38,6 +38,10 @@ type ItemDraft = {
   file: File | null;
 };
 
+function textPrice(value: number | null): string {
+  return value === null ? "" : moneyInput(value);
+}
+
 function blankItems(book: PriceBook, sellerId: string): Record<ItemKind, ItemDraft> {
   return Object.fromEntries(
     PRODUCT_ORDER.map((kind) => [
@@ -45,7 +49,7 @@ function blankItems(book: PriceBook, sellerId: string): Record<ItemKind, ItemDra
       {
         on: false,
         qty: "1",
-        price: moneyInput(priceFor(book, sellerId, kind)),
+        price: textPrice(priceFor(book, sellerId, kind)),
         details: "",
         dropbox: "",
         file: null,
@@ -100,7 +104,7 @@ function SaleEditor({
   const [notes, setNotes] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [digital, setDigital] = useState(false);
-  const [digitalPrice, setDigitalPrice] = useState(() => moneyInput(priceFor(state.prices, sellerId, "digital")));
+  const [digitalPrice, setDigitalPrice] = useState(() => textPrice(priceFor(state.prices, sellerId, "digital")));
   const [error, setError] = useState("");
 
   function updateItem(kind: ItemKind, patch: Partial<ItemDraft>) {
@@ -116,6 +120,9 @@ function SaleEditor({
   }
   if (digital) gross += parseDecimal(digitalPrice) ?? 0;
   const discountValue = discount.trim() ? parseDecimal(discount) ?? 0 : 0;
+  const priceOpen =
+    selected.some((kind) => parseDecimal(items[kind].price) === null) ||
+    (digital && parseDecimal(digitalPrice) === null);
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
@@ -131,6 +138,10 @@ function SaleEditor({
       if (!draft.on) continue;
       const qty = Number(draft.qty);
       const unitPrice = parseDecimal(draft.price);
+      if (!draft.price.trim()) {
+        setError(`O preço de ${PRODUCTS[kind].label} está a definir. O admin precisa gravar esse valor.`);
+        return;
+      }
       if (unitPrice === null) {
         setError(`O preço de ${PRODUCTS[kind].label} não está válido.`);
         return;
@@ -150,6 +161,10 @@ function SaleEditor({
       return;
     }
     const digitalNumber = digital ? parseDecimal(digitalPrice) : 0;
+    if (digital && !digitalPrice.trim()) {
+      setError("O preço do arquivo digital está a definir. O admin precisa gravar esse valor.");
+      return;
+    }
     if (digitalNumber === null) {
       setError("O preço do arquivo digital não está válido.");
       return;
@@ -249,6 +264,7 @@ function SaleEditor({
           {PRODUCT_ORDER.map((kind) => {
             const product = PRODUCTS[kind];
             const draft = items[kind];
+            const listed = priceFor(state.prices, sellerId, kind);
             const Icon = ICONS[kind];
             return (
               <article
@@ -266,7 +282,9 @@ function SaleEditor({
                     <span>
                       <span className="block font-medium">{product.label}</span>
                       <span className="block text-sm text-muted-foreground">
-                        {product.blurb} · tabela <Money value={product.price} />
+                        {product.blurb}
+                        {" · "}
+                        {listed === null ? "A definir" : <>tabela <Money value={listed} /></>}
                       </span>
                     </span>
                   </div>
@@ -292,6 +310,8 @@ function SaleEditor({
                       <Input
                         inputMode="decimal"
                         value={draft.price}
+                        placeholder="A definir"
+                        readOnly={listed === null}
                         onChange={(event) => updateItem(kind, { price: event.target.value })}
                         className="h-10"
                       />
@@ -363,6 +383,8 @@ function SaleEditor({
                 <Input
                   inputMode="decimal"
                   value={digitalPrice}
+                  placeholder="A definir"
+                  readOnly={priceFor(state.prices, sellerId, "digital") === null}
                   onChange={(event) => setDigitalPrice(event.target.value)}
                   className="h-10"
                 />
@@ -414,7 +436,11 @@ function SaleEditor({
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm">
             <span className="text-muted-foreground">Total da visita </span>
-            <Money value={Math.max(0, gross - discountValue)} className="text-base font-semibold" />
+            {priceOpen ? (
+              <span className="text-base font-semibold">A definir</span>
+            ) : (
+              <Money value={Math.max(0, gross - discountValue)} className="text-base font-semibold" />
+            )}
           </p>
           <Button type="submit" className="h-11 px-4">
             Gerar contrato

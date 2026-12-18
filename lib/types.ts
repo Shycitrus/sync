@@ -13,11 +13,12 @@ export type Role = "admin" | "vendedor" | "operador";
 
 export type PriceKey = ItemKind | "digital";
 
-export type PriceTable = Record<PriceKey, number>;
+export type PriceTable = Partial<Record<PriceKey, number>>;
 
 export type PriceBook = {
   all: PriceTable;
-  users: Record<string, Partial<PriceTable>>;
+  users: Record<string, PriceTable>;
+  settled: boolean;
 };
 
 export type Seller = {

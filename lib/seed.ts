@@ -1,5 +1,5 @@
 import { sampleAccounts, sampleSellers } from "@/lib/accounts";
-import { defaultClauses, defaultPriceTable } from "@/lib/prices";
+import { defaultClauses, emptyPriceBook } from "@/lib/prices";
 import type { State } from "@/lib/types";
 
 export function createSeed(today: string): State {
@@ -13,7 +13,7 @@ export function createSeed(today: string): State {
     visits: [],
     montages: [],
     accounts: sampleAccounts(),
-    prices: { all: defaultPriceTable(), users: {} },
+    prices: emptyPriceBook(),
     clauses: defaultClauses(),
   };
 }
