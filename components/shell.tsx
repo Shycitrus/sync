@@ -84,7 +84,7 @@ function navFor(role: Role): NavItem[] {
 
 function Mark() {
   return (
-    // The Luckie mark is the studio emblem shipped with the app.
+    // The studio mark stays on the black plate.
     // eslint-disable-next-line @next/next/no-img-element
     <img src="/luckie.png" alt="" className="h-11 w-auto rounded-md bg-[#221f1f]" />
   );

@@ -21,7 +21,6 @@ function download(blob: Blob, name: string) {
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(url);
 }
 
 function fileSlug(name: string): string {

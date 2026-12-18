@@ -18,7 +18,7 @@ import {
   SheetTitle,
 } from "@/components/ui/sheet";
 import { albumPace, albumPaceClass, albumPaceLabel, isAlbum } from "@/lib/album";
-import { BOARD_STAGES, PRODUCT_ORDER, PRODUCTS, STAGES, STUDIO, isStage, osNumber } from "@/lib/catalog";
+import { PRODUCT_ORDER, PRODUCTS, STAGES, STUDIO, isStage, osNumber } from "@/lib/catalog";
 import { buildProductionReport } from "@/lib/report-xlsx";
 import { todayStamp } from "@/lib/dates";
 import { downloadStudentFile } from "@/lib/files";
@@ -57,7 +57,7 @@ function compareCards(state: State, sort: SortKey, a: Card, b: Card): number {
 export function ProductionPage() {
   const params = useSearchParams();
   const asked = params.get("etapa") ?? "";
-  const initial: Stage = isStage(asked) ? asked : "producao";
+  const initial: Stage = isStage(asked) && asked !== "venda" ? asked : "producao";
   const { ready, state } = useStore();
   const [stage, setStage] = useState<Stage>(initial);
   const [school, setSchool] = useState("todas");
@@ -98,6 +98,19 @@ export function ProductionPage() {
   const filtered = cards.filter((card) => matches(card));
   const inStage = filtered.filter((card) => card.item.stage === stage);
   const visible = inStage;
+  const publishedLoose = state.montages.filter((montage) => {
+    if (montage.published !== true) return false;
+    if (montage.kind !== "album" && montage.kind !== "album_estojo" && montage.kind !== "diploma") return false;
+    const linked = state.sales.some((sale) =>
+      sale.items.some((item) => item.id === montage.itemId || item.id === montage.id),
+    );
+    if (linked) return false;
+    if (itemKind !== "todos" && montage.kind !== itemKind) return false;
+    if (schoolValue !== "todas" || yearValue !== "todos" || monthValue !== "todos" || contractQuery) return false;
+    if (personQuery && !(montage.title ?? "").toLocaleLowerCase("pt-BR").includes(personQuery)) return false;
+    return true;
+  });
+  const loose = stage === "producao" ? publishedLoose : [];
 
   async function exportSheet() {
     const albums = filtered.filter((card) => isAlbum(card.item.kind));
@@ -164,7 +177,7 @@ export function ProductionPage() {
       />
 
       <div className="flex gap-2 overflow-x-auto">
-        {[...BOARD_STAGES, "entregue" as const].map((item) => (
+        {(["producao", "conferencia", "envio", "entregue"] as const).map((item) => (
           <Button
             key={item}
             type="button"
@@ -172,7 +185,9 @@ export function ProductionPage() {
             onClick={() => setStage(item)}
           >
             {STAGES[item].label}
-            <span className="tabular-nums">{filtered.filter((card) => card.item.stage === item).length}</span>
+            <span className="tabular-nums">
+              {filtered.filter((card) => card.item.stage === item).length + (item === "producao" ? publishedLoose.length : 0)}
+            </span>
           </Button>
         ))}
       </div>
@@ -253,7 +268,32 @@ export function ProductionPage() {
         </li>
       </ul>
 
-      {groups.length === 0 ? (
+      {loose.length > 0 ? (
+        <section>
+          <h2 className="text-sm font-medium">Publicados na montagem</h2>
+          <ul className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+            {loose.map((montage) => (
+              <li key={montage.id}>
+                <Link
+                  href={`/montagens/${montage.id}`}
+                  className="block h-full rounded-lg bg-card p-3 ring-1 ring-foreground/10 hover:ring-2"
+                >
+                  <span className="text-xs text-muted-foreground">Sem contrato</span>
+                  <span className="mt-1 block font-medium">{PRODUCTS[montage.kind ?? "album"].label}</span>
+                  <span className="block truncate text-sm">{montage.title || "Montagem livre"}</span>
+                  <span className="mt-1 block text-xs text-muted-foreground">
+                    {montage.kind === "diploma"
+                      ? "Arquivo enviado · abrir montagem"
+                      : `${montage.photos.length} foto${montage.photos.length === 1 ? "" : "s"} · abrir montagem`}
+                  </span>
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+
+      {groups.length === 0 && loose.length === 0 ? (
         <p className="rounded-xl bg-card px-4 py-8 text-sm text-muted-foreground ring-1 ring-foreground/10">
           Nenhum item com esses filtros.
         </p>

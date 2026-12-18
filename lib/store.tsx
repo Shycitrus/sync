@@ -187,6 +187,8 @@ function withMontages(value: unknown): unknown {
         templates,
         useTemplates: montage.useTemplates === true,
         albumFormat: montage.albumFormat === "355x265" ? "355x265" : "305x235",
+        albumFit: montage.albumFit === "recortar" ? "recortar" : "achatar",
+        published: montage.published === true,
       };
     }),
   };

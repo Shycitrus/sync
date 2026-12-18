@@ -699,15 +699,27 @@ export function updateMontage(state: State, input: { actorId: string; montage: M
     useTemplates: input.montage.useTemplates === true,
     templates: cleanTemplates(input.montage.templates),
     albumFormat: input.montage.albumFormat === "355x265" ? "355x265" : "305x235",
+    albumFit: input.montage.albumFit === "recortar" ? "recortar" : "achatar",
+    published: input.montage.published === true,
   };
   const exists = state.montages.some((entry) => entry.id === montage.id);
+  let next: State = {
+    ...state,
+    montages: exists
+      ? state.montages.map((entry) => (entry.id === montage.id ? montage : entry))
+      : [montage, ...state.montages],
+  };
+  if (montage.published && sale) {
+    const item = sale.items.find((entry) => entry.id === itemId);
+    if (item?.stage === "venda") {
+      next = replaceSale(next, {
+        ...sale,
+        items: sale.items.map((entry) => (entry.id === itemId ? { ...entry, stage: "producao" } : entry)),
+      });
+    }
+  }
   return {
-    state: {
-      ...state,
-      montages: exists
-        ? state.montages.map((entry) => (entry.id === montage.id ? montage : entry))
-        : [montage, ...state.montages],
-    },
+    state: next,
     result: { ok: true, message: "Montagem salva.", data: { id: montage.id } },
   };
 }

@@ -78,11 +78,12 @@ export async function downloadStudentFile(id: string, fallbackName: string): Pro
 }
 
 export async function saveMontagePhoto(montageId: string, photoId: string, blob: Blob): Promise<void> {
+  const copy = new Blob([await blob.arrayBuffer()], { type: blob.type || "image/jpeg" });
   const db = await openDb();
   try {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(PHOTOS, "readwrite");
-      tx.objectStore(PHOTOS).put({ blob }, `${montageId}/${photoId}`);
+      tx.objectStore(PHOTOS).put({ blob: copy }, `${montageId}/${photoId}`);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);
     });
@@ -109,11 +110,12 @@ export async function loadMontagePhoto(montageId: string, photoId: string): Prom
 }
 
 export async function saveDiplomaFile(montageId: string, file: File): Promise<void> {
+  const copy = new Blob([await file.arrayBuffer()], { type: file.type || "application/octet-stream" });
   const db = await openDb();
   try {
     await new Promise<void>((resolve, reject) => {
       const tx = db.transaction(STORE, "readwrite");
-      const recorded: RecordedFile = { name: file.name, type: file.type, blob: file };
+      const recorded: RecordedFile = { name: file.name, type: file.type, blob: copy };
       tx.objectStore(STORE).put(recorded, `diploma/${montageId}`);
       tx.oncomplete = () => resolve();
       tx.onerror = () => reject(tx.error);

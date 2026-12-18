@@ -11,10 +11,12 @@ export function DiplomaEditor({
   montageId,
   title,
   description,
+  onSaved,
 }: {
   montageId: string;
   title: string;
   description: string;
+  onSaved?: () => void;
 }) {
   const [name, setName] = useState("");
   const [busy, setBusy] = useState(false);
@@ -35,7 +37,8 @@ export function DiplomaEditor({
     try {
       await saveDiplomaFile(montageId, file);
       setName(file.name);
-      toast.success("Arquivo do diploma guardado neste navegador.");
+      onSaved?.();
+      toast.success("Arquivo do diploma enviado para a produção.");
     } catch {
       toast.error("Não foi possível guardar o arquivo do diploma.");
     } finally {
@@ -56,7 +59,6 @@ export function DiplomaEditor({
     document.body.append(anchor);
     anchor.click();
     anchor.remove();
-    URL.revokeObjectURL(url);
   }
 
   return (

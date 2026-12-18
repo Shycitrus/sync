@@ -7,7 +7,7 @@ import { Field, PageHeader, Pending } from "@/components/bits";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { PRODUCTS, osNumber } from "@/lib/catalog";
-import { ALBUM_FORMATS, buildAlbum } from "@/lib/album-pdf";
+import { ALBUM_FORMATS, buildAlbum, rotatePhoto } from "@/lib/album-pdf";
 import { contain, cover } from "@/lib/fit";
 import { deleteMontagePhoto, loadMontagePhoto, loadStudentFile, saveMontagePhoto } from "@/lib/files";
 import { printPixels, renderFotoTela } from "@/lib/fototela";
@@ -40,6 +40,8 @@ function blankMontage(saleId: string, itemId: string, kind: ItemKind, title = ""
     useTemplates: false,
     templates: [],
     albumFormat: "305x235",
+    albumFit: "achatar",
+    published: false,
   };
 }
 
@@ -61,7 +63,6 @@ function download(blob: Blob, name: string) {
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(url);
 }
 
 export function MontageEditor({ itemId }: { itemId: string }) {
@@ -109,7 +110,12 @@ export function MontageEditor({ itemId }: { itemId: string }) {
     return (
       <div className="space-y-6">
         {nameField}
-        <DiplomaEditor montageId={montage.id} title={heading} description={detail} />
+        <DiplomaEditor
+          montageId={montage.id}
+          title={heading}
+          description={detail}
+          onSaved={() => commit({ ...montage, published: true })}
+        />
       </div>
     );
   }
@@ -253,6 +259,7 @@ function EditorBody({
   const included = montage.photos.filter((photo) => !montage.excluded.includes(photo.id));
   const outsideLabel = "Fora do álbum";
   const [link, setLink] = useState("");
+  const [picked, setPicked] = useState<string[]>([]);
 
   async function importDropbox() {
     const url = link.trim();
@@ -285,6 +292,35 @@ function EditorBody({
     }
   }
 
+  async function rotatePicked() {
+    const ids = picked.filter((id) => montage.photos.some((photo) => photo.id === id));
+    if (ids.length === 0) {
+      toast.error("Marque as fotos que devem girar.");
+      return;
+    }
+    setBusy("girar");
+    try {
+      for (const id of ids) {
+        const blob = await loadMontagePhoto(montage.id, id);
+        if (!blob) throw new Error("Faltou uma foto marcada. Envie de novo.");
+        await saveMontagePhoto(montage.id, id, await rotatePhoto(blob));
+      }
+      const next: Record<string, string> = {};
+      for (const photo of montage.photos) {
+        const blob = await loadMontagePhoto(montage.id, photo.id);
+        if (!blob) continue;
+        if (urls[photo.id]) URL.revokeObjectURL(urls[photo.id]);
+        next[photo.id] = URL.createObjectURL(blob);
+      }
+      setUrls(next);
+      toast.success(ids.length === 1 ? "Foto girada." : `${ids.length} fotos giradas.`);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Não foi possível girar as fotos.");
+    } finally {
+      setBusy("");
+    }
+  }
+
   async function generateAlbum() {
     setBusy("album");
     try {
@@ -294,10 +330,11 @@ function EditorBody({
         if (!blob) throw new Error(`Faltou a foto ${photo.name}. Envie de novo.`);
         blobs.push(blob);
       }
-      const file = await buildAlbum(blobs, montage.albumFormat);
+      const file = await buildAlbum(blobs, montage.albumFormat, montage.albumFit === "recortar" ? "recortar" : "achatar");
       const size = montage.albumFormat === "355x265" ? "35,5x26,5" : "30,5x23,5";
       download(file, `album-${fileSlug(graduateName || "formatura")}-${size}.pdf`);
-      toast.success("PDF do álbum gerado.");
+      commit({ ...montage, published: true });
+      toast.success("PDF do álbum gerado. Ele entra na produção para os operadores.");
     } catch (error) {
       toast.error(error instanceof Error ? error.message : "Não foi possível gerar o álbum.");
     } finally {
@@ -375,6 +412,14 @@ function EditorBody({
             </Button>
           </div>
         ) : null}
+        {album && montage.photos.length > 0 ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <Button type="button" variant="outline" disabled={busy === "girar"} onClick={() => void rotatePicked()}>
+              {busy === "girar" ? "Girando…" : "Girar selecionadas"}
+            </Button>
+            <span className="text-xs text-muted-foreground">Marque as fotos e gire 90° para a direita.</span>
+          </div>
+        ) : null}
         {montage.photos.length === 0 ? (
           <p className="text-sm text-muted-foreground">Nenhuma foto ainda. Um arquivo basta no cadastro; aqui entram as imagens da montagem.</p>
         ) : (
@@ -393,6 +438,20 @@ function EditorBody({
                   <p className="mt-2 truncate text-sm">{photo.name}</p>
                   {excluded ? <p className="text-xs text-muted-foreground">{outsideLabel}</p> : null}
                   <div className="mt-2 flex flex-wrap gap-2">
+                    {album ? (
+                      <label className="flex items-center gap-1.5 text-xs">
+                        <input
+                          type="checkbox"
+                          checked={picked.includes(photo.id)}
+                          onChange={(event) => {
+                            setPicked((current) =>
+                              event.target.checked ? [...current, photo.id] : current.filter((id) => id !== photo.id),
+                            );
+                          }}
+                        />
+                        Selecionar
+                      </label>
+                    ) : null}
                     <Button
                       type="button"
                       size="sm"
@@ -469,7 +528,8 @@ function EditorBody({
         <section className="space-y-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
           <h2 className="text-sm font-medium">PDF do álbum</h2>
           <p className="text-sm text-muted-foreground">
-            Cada foto que ficou no álbum vira uma página, na medida escolhida. A foto excluída fica de fora.
+            Cada foto do álbum vira uma página no tamanho final. Achatar estica a foto inteira nessa medida. Recortar
+            preenche a página e corta o que sobra.
           </p>
           <div className="flex flex-wrap gap-2">
             {(Object.keys(ALBUM_FORMATS) as AlbumFormat[]).map((format) => (
@@ -483,15 +543,46 @@ function EditorBody({
               </Button>
             ))}
           </div>
+          <div className="flex flex-wrap gap-2">
+            {(
+              [
+                ["achatar", "Achatar no tamanho"],
+                ["recortar", "Recortar no tamanho"],
+              ] as const
+            ).map(([fit, label]) => (
+              <Button
+                key={fit}
+                type="button"
+                variant={(montage.albumFit ?? "achatar") === fit ? "default" : "outline"}
+                onClick={() => commit({ ...montage, albumFit: fit })}
+              >
+                {label}
+              </Button>
+            ))}
+          </div>
           <p className="text-sm">
             {included.length === 0
               ? "Nenhuma foto incluída."
               : `${included.length} foto${included.length > 1 ? "s" : ""} no PDF`}
             {montage.excluded.length > 0 ? ` · ${montage.excluded.length} excluída${montage.excluded.length > 1 ? "s" : ""}` : ""}
+            {montage.published ? " · publicado na produção" : ""}
           </p>
-          <Button type="button" disabled={included.length === 0 || busy === "album"} onClick={() => void generateAlbum()}>
-            {busy === "album" ? "Montando…" : "Gerar PDF do álbum"}
-          </Button>
+          <div className="flex flex-wrap gap-2">
+            <Button type="button" disabled={included.length === 0 || busy === "album"} onClick={() => void generateAlbum()}>
+              {busy === "album" ? "Montando…" : "Gerar PDF do álbum"}
+            </Button>
+            <Button
+              type="button"
+              variant="outline"
+              disabled={included.length === 0 || montage.published === true}
+              onClick={() => {
+                commit({ ...montage, published: true });
+                toast.success("Álbum publicado. Os operadores veem ele em Produção.");
+              }}
+            >
+              {montage.published ? "Na produção" : "Publicar na produção"}
+            </Button>
+          </div>
         </section>
       ) : null}
 
