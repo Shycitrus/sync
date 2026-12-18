@@ -30,7 +30,7 @@ export async function templatesFromZip(file: Blob): Promise<{ name: string; blob
     const blob = new Blob([Uint8Array.from(bytes)], { type });
     const { slots, under } = await findSlots(blob);
     if (slots.length === 0) {
-      throw new Error(`${name} não tem espaço vazio. Use PNG transparente ou a marca magenta no lugar da foto.`);
+      throw new Error(`${name} não tem espaço em branco. Deixe a área da foto branca, transparente ou magenta.`);
     }
     found.push({ name: name.slice(0, 120), blob, template: { name: name.slice(0, 120), slots, under } });
   }

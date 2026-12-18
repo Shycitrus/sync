@@ -3,11 +3,9 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
-import { Field, PageHeader } from "@/components/bits";
+import { PageHeader } from "@/components/bits";
 import { Flipbook } from "@/components/flipbook";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
 import { imposeBooklet } from "@/lib/booklet";
 import { buildTemplatedRevista, templatesFromZip } from "@/lib/compose";
 import { deleteMontagePhoto, loadMontagePhoto, loadMontageTemplate, saveMontagePhoto, saveMontageTemplate } from "@/lib/files";
@@ -49,7 +47,8 @@ export function RevistaEditor({
   description: string;
   commit: (next: Montage) => void;
 }) {
-  const pages = montage.pages.length > 0 ? montage.pages : [coverDraft(graduate)];
+  const stored = montage.pages.length > 0 ? montage.pages : [coverDraft(graduate)];
+  const pages = stored.filter((page) => page.kind !== "texto");
   const photoKey = pages
     .filter((page) => page.kind === "foto")
     .map((page) => page.photoId)
@@ -80,10 +79,6 @@ export function RevistaEditor({
 
   function save(nextPages: MagazinePage[], photos = montage.photos) {
     commit({ ...montage, pages: nextPages, photos });
-  }
-
-  function patch(id: string, next: MagazinePage) {
-    save(pages.map((page) => (page.id === id ? next : page)));
   }
 
   function move(index: number, direction: -1 | 1) {
@@ -125,10 +120,6 @@ export function RevistaEditor({
       addedPages.push({ id: crypto.randomUUID(), kind: "foto", photoId: id, caption: "" });
     }
     save([...pages, ...addedPages], [...montage.photos, ...addedPhotos]);
-  }
-
-  function addText() {
-    save([...pages, { id: crypto.randomUUID(), kind: "texto", title: "", body: "" }]);
   }
 
   async function generate(booklet: boolean) {
@@ -181,7 +172,7 @@ export function RevistaEditor({
       <section className="space-y-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
         <h2 className="text-sm font-medium">Diagramação</h2>
         <p className="text-sm text-muted-foreground">
-          Com os templates ligados, as fotos entram no espaço vazio de cada página do ZIP. Desligado, a revista segue em capa, texto e fotos.
+          Com os templates ligados, as fotos entram no espaço em branco de cada página do ZIP. Desligado, a revista segue em capa e fotos.
         </p>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant={montage.useTemplates ? "outline" : "default"} onClick={() => commit({ ...montage, useTemplates: false })}>
@@ -226,7 +217,7 @@ export function RevistaEditor({
             </label>
             {montage.templates.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                O ZIP ainda não entrou. Cada template em PNG deixa a foto no transparente, ou na área magenta.
+                O ZIP ainda não entrou. O lugar da foto pode ser o espaço em branco, o transparente ou a área magenta.
               </p>
             ) : (
               <ul className="space-y-1 text-sm">
@@ -243,14 +234,11 @@ export function RevistaEditor({
       </section>
 
       <section className="space-y-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-        <h2 className="text-sm font-medium">Revista do zero</h2>
+        <h2 className="text-sm font-medium">Fotos da revista</h2>
         <p className="text-sm text-muted-foreground">
-          A capa já vem com o nome do formando. Você escreve as páginas e coloca as fotos que entram na revista. O arquivo sai daqui.
+          Cada foto vira uma página. A capa usa o nome do formando, sem campo de texto.
         </p>
         <div className="flex flex-wrap gap-2">
-          <Button type="button" variant="outline" onClick={addText}>
-            Página de texto
-          </Button>
           <label className={buttonVariants({ variant: "outline", className: "h-10 cursor-pointer px-3" })}>
             Página de foto
             <input
@@ -273,7 +261,7 @@ export function RevistaEditor({
           <li key={page.id} className="space-y-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
             <div className="flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-sm font-medium">
-                Página {index + 1} · {page.kind === "capa" ? "Capa" : page.kind === "texto" ? "Texto" : "Foto"}
+                Página {index + 1} · {page.kind === "capa" ? "Capa" : "Foto"}
               </h3>
               <div className="flex flex-wrap gap-2">
                 <Button type="button" size="sm" variant="outline" disabled={index === 0} onClick={() => move(index, -1)}>
@@ -288,51 +276,16 @@ export function RevistaEditor({
               </div>
             </div>
             {page.kind === "capa" ? (
-              <div className="grid gap-3 sm:grid-cols-2">
-                <div className="rounded-lg bg-[#f4f7f4] p-4 ring-1 ring-foreground/10 sm:col-span-2">
-                  <p className="text-xs font-medium tracking-wide text-primary">REVISTA</p>
-                  <p className="mt-3 text-2xl font-semibold tracking-tight">{page.title || "Revista"}</p>
-                  {page.subtitle ? <p className="mt-2 text-sm">{page.subtitle}</p> : null}
-                  {page.line ? <p className="mt-1 text-sm text-muted-foreground">{page.line}</p> : null}
-                </div>
-                <Field label="Nome na capa">
-                  <Input value={page.title} onChange={(event) => patch(page.id, { ...page, title: event.target.value })} />
-                </Field>
-                <Field label="Curso e turma">
-                  <Input value={page.subtitle} onChange={(event) => patch(page.id, { ...page, subtitle: event.target.value })} />
-                </Field>
-                <Field label="Escola">
-                  <Input value={page.line} onChange={(event) => patch(page.id, { ...page, line: event.target.value })} />
-                </Field>
-              </div>
-            ) : null}
-            {page.kind === "texto" ? (
-              <div className="grid gap-3">
-                <Field label="Título">
-                  <Input value={page.title} onChange={(event) => patch(page.id, { ...page, title: event.target.value })} />
-                </Field>
-                <Field label="Texto" hint="Se passar de uma página, o PDF continua na seguinte.">
-                  <Textarea
-                    rows={6}
-                    value={page.body}
-                    onChange={(event) => patch(page.id, { ...page, body: event.target.value })}
-                  />
-                </Field>
-              </div>
+              <p className="text-sm text-muted-foreground">A capa entra com o nome de quem está na montagem.</p>
             ) : null}
             {page.kind === "foto" ? (
-              <div className="grid gap-3 sm:grid-cols-[180px_1fr]">
-                {urls[page.photoId] ? (
-                  // Blob preview stays in this browser. next/image does not load object URLs.
-                  // eslint-disable-next-line @next/next/no-img-element
-                  <img src={urls[page.photoId]} alt="" className="aspect-[3/4] w-full rounded-md object-cover" />
-                ) : (
-                  <div className="aspect-[3/4] rounded-md bg-muted" />
-                )}
-                <Field label="Legenda">
-                  <Input value={page.caption} onChange={(event) => patch(page.id, { ...page, caption: event.target.value })} />
-                </Field>
-              </div>
+              urls[page.photoId] ? (
+                // Blob preview stays in this browser. next/image does not load object URLs.
+                // eslint-disable-next-line @next/next/no-img-element
+                <img src={urls[page.photoId]} alt="" className="aspect-[3/4] w-full max-w-[180px] rounded-md object-cover" />
+              ) : (
+                <div className="aspect-[3/4] w-full max-w-[180px] rounded-md bg-muted" />
+              )
             ) : null}
           </li>
         ))}
