@@ -25,7 +25,7 @@ import { downloadStudentFile, loadDiplomaFile } from "@/lib/files";
 import { formatDay, formatMonth } from "@/lib/format";
 import { findGraduate, findSeller } from "@/lib/lookup";
 import { useStore } from "@/lib/store";
-import type { ContractPatch, Sale, SaleItem, Stage, State } from "@/lib/types";
+import type { ContractPatch, Montage, Sale, SaleItem, Stage, State } from "@/lib/types";
 import { cn } from "@/lib/utils";
 import { zipRequestFromSale } from "@/lib/zip-request";
 
@@ -69,6 +69,7 @@ export function ProductionPage() {
   const [sort, setSort] = useState<SortKey>("novo");
   const [openId, setOpenId] = useState<string | null>(null);
   const [looseId, setLooseId] = useState<string | null>(null);
+  const [activeTag, setActiveTag] = useState("");
   const [groupName, setGroupName] = useState("");
   const [groupMonth, setGroupMonth] = useState(() => todayStamp().slice(0, 7));
   const [groupPick, setGroupPick] = useState<string[]>([]);
@@ -115,6 +116,14 @@ export function ProductionPage() {
     return true;
   });
   const loose = stage === "producao" ? publishedLoose : [];
+  function tagged(tags: string[] | undefined): boolean {
+    if (!activeTag) return true;
+    return (tags ?? []).some((item) => item.toLocaleLowerCase("pt-BR") === activeTag.toLocaleLowerCase("pt-BR"));
+  }
+  const looseShown = loose.filter((montage) => tagged(montage.tags));
+  const tagNames = [...new Set([...visible.flatMap((card) => card.item.tags ?? []), ...loose.flatMap((montage) => montage.tags ?? [])])].sort(
+    (a, b) => a.localeCompare(b, "pt-BR"),
+  );
 
   async function exportSheet() {
     const albums = filtered.filter((card) => isAlbum(card.item.kind));
@@ -154,20 +163,28 @@ export function ProductionPage() {
   }
   const groupedIds = new Set((state.groups ?? []).flatMap((group) => group.itemIds));
   const board = visible.filter(
-    (card) => stage !== "producao" || !isAlbum(card.item.kind) || !groupedIds.has(card.item.id),
+    (card) =>
+      tagged(card.item.tags) && (stage !== "producao" || !isAlbum(card.item.kind) || !groupedIds.has(card.item.id)),
   );
   const shownGroups =
     stage === "producao"
       ? (state.groups ?? [])
           .map((group) => ({
             group,
-            cards: visible.filter((card) => group.itemIds.includes(card.item.id)),
+            cards: visible.filter((card) => group.itemIds.includes(card.item.id) && tagged(card.item.tags)),
           }))
           .filter((entry) => entry.cards.length > 0)
       : [];
   const albumQueue = cards.filter((card) => card.item.stage === "producao" && isAlbum(card.item.kind));
   const viewer = state.sellers.find((person) => person.id === viewerId) ?? null;
   const canGroup = viewer?.role === "admin" || viewer?.role === "operador";
+  const looseByMonth = new Map<string, Montage[]>();
+  for (const montage of looseShown) {
+    const key = monthKey(montage.publishedOn || today);
+    const list = looseByMonth.get(key) ?? [];
+    list.push(montage);
+    looseByMonth.set(key, list);
+  }
   const buckets = new Map<string, Card[]>();
   for (const card of board) {
     const key = monthKey(card.sale.createdOn);
@@ -175,11 +192,12 @@ export function ProductionPage() {
     list.push(card);
     buckets.set(key, list);
   }
-  const groups = [...buckets.keys()]
+  const groups = [...new Set([...buckets.keys(), ...looseByMonth.keys()])]
     .sort((a, b) => (sort === "novo" ? b.localeCompare(a) : a.localeCompare(b)))
     .map((key) => ({
       key,
       cards: (buckets.get(key) ?? []).sort((a, b) => compareCards(state, sort, a, b)),
+      loose: looseByMonth.get(key) ?? [],
     }));
   const selected = cards.find((card) => `${card.sale.id}:${card.item.id}` === openId) ?? null;
 
@@ -211,6 +229,19 @@ export function ProductionPage() {
           </Button>
         ))}
       </div>
+
+      {tagNames.length > 0 ? (
+        <div className="flex flex-wrap gap-2">
+          <Button type="button" size="sm" variant={activeTag === "" ? "default" : "outline"} onClick={() => setActiveTag("")}>
+            Todas as tags
+          </Button>
+          {tagNames.map((name) => (
+            <Button key={name} type="button" size="sm" variant={activeTag === name ? "default" : "outline"} onClick={() => setActiveTag(name)}>
+              {name}
+            </Button>
+          ))}
+        </div>
+      ) : null}
 
       <div className="grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:grid-cols-2 lg:grid-cols-3">
         <Field label="Escola">
@@ -369,6 +400,7 @@ export function ProductionPage() {
                         <span className="block truncate text-sm">{graduate?.name ?? "Formando"}</span>
                         <span className="block truncate text-xs text-muted-foreground">{graduate?.institution || "Sem escola"}</span>
                         <span className="mt-2 block text-xs font-medium">{albumPaceLabel(pace)}</span>
+                        <TagLine tags={card.item.tags} />
                       </button>
                     </li>
                   );
@@ -379,33 +411,7 @@ export function ProductionPage() {
         </div>
       ) : null}
 
-      {loose.length > 0 ? (
-        <section>
-          <h2 className="text-sm font-medium">Publicados na montagem</h2>
-          <ul className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
-            {loose.map((montage) => (
-              <li key={montage.id}>
-                <button
-                  type="button"
-                  onClick={() => setLooseId(montage.id)}
-                  className="block h-full w-full rounded-lg bg-card p-3 text-left ring-1 ring-foreground/10 hover:ring-2"
-                >
-                  <span className="text-xs text-muted-foreground">Sem contrato</span>
-                  <span className="mt-1 block font-medium">{PRODUCTS[montage.kind ?? "album"].label}</span>
-                  <span className="block truncate text-sm">{montage.title || "Montagem livre"}</span>
-                  <span className="mt-1 block text-xs text-muted-foreground">
-                    {montage.kind === "diploma"
-                      ? "Arquivo enviado · abrir montagem"
-                      : `${montage.photos.length} foto${montage.photos.length === 1 ? "" : "s"} · abrir montagem`}
-                  </span>
-                </button>
-              </li>
-            ))}
-          </ul>
-        </section>
-      ) : null}
-
-      {groups.length === 0 && loose.length === 0 && shownGroups.length === 0 ? (
+      {groups.length === 0 && shownGroups.length === 0 ? (
         <p className="rounded-xl bg-card px-4 py-8 text-sm text-muted-foreground ring-1 ring-foreground/10">
           Nenhum item com esses filtros.
         </p>
@@ -450,10 +456,25 @@ export function ProductionPage() {
                             Voltou da conferência: {card.item.returnNote}
                           </span>
                         ) : null}
+                        <TagLine tags={card.item.tags} />
                       </button>
                     </li>
                   );
                 })}
+                {group.loose.map((montage) => (
+                  <li key={montage.id}>
+                    <button
+                      type="button"
+                      onClick={() => setLooseId(montage.id)}
+                      className="h-full w-full rounded-lg bg-card p-3 text-left ring-1 ring-foreground/10 hover:ring-2"
+                    >
+                      <span className="text-xs text-muted-foreground">Sem contrato</span>
+                      <span className="mt-1 block font-medium">{PRODUCTS[montage.kind ?? "album"].label}</span>
+                      <span className="block truncate text-sm">{montage.title || "Montagem"}</span>
+                      <TagLine tags={montage.tags} />
+                    </button>
+                  </li>
+                ))}
               </ul>
             </section>
           ))}
@@ -511,7 +532,7 @@ function ItemSheet({
   today: string;
   onClose: () => void;
 }) {
-  const { updateContract, advanceItem, returnItem } = useStore();
+  const { updateContract, advanceItem, returnItem, setTags } = useStore();
   const graduate = findGraduate(state, sale.graduateId);
   const seller = findSeller(state, sale.sellerId);
   const [tracking, setTracking] = useState(item.tracking);
@@ -544,6 +565,13 @@ function ItemSheet({
             {graduate?.institution || "Sem escola"} · venda {formatDay(sale.createdOn)} · entrou em {formatDay(item.updatedOn)}
           </p>
           <p className="text-sm">Enviado por {seller?.name ?? "—"}{item.fileName ? ` · ${item.fileName}` : ""}</p>
+          <TagEditor
+            tags={item.tags ?? []}
+            onChange={(tags) => {
+              const result = setTags({ saleId: sale.id, itemId: item.id, tags });
+              if (!result.ok) toast.error(result.message);
+            }}
+          />
           {pace ? <p className={cn("rounded-lg px-3 py-2 text-sm ring-1", albumPaceClass(pace))}>{albumPaceLabel(pace)}</p> : null}
           {item.returnNote && item.stage === "producao" ? (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">
@@ -662,6 +690,7 @@ function ItemSheet({
 }
 
 function LooseSheet({ state, montageId, onClose }: { state: State; montageId: string; onClose: () => void }) {
+  const { setTags } = useStore();
   const montage = state.montages.find((entry) => entry.id === montageId);
   if (!montage) return null;
   const author = findSeller(state, montage.authorId ?? "");
@@ -682,6 +711,13 @@ function LooseSheet({ state, montageId, onClose }: { state: State; montageId: st
           <p className="text-sm text-muted-foreground">
             {kind === "diploma" ? "Arquivo do diploma." : `${montage.photos.length} fotos.`}
           </p>
+          <TagEditor
+            tags={montage.tags ?? []}
+            onChange={(tags) => {
+              const result = setTags({ montageId: montage.id, tags });
+              if (!result.ok) toast.error(result.message);
+            }}
+          />
           {kind === "diploma" ? (
             <Button
               type="button"
@@ -711,5 +747,52 @@ function LooseSheet({ state, montageId, onClose }: { state: State; montageId: st
         </div>
       </SheetContent>
     </Sheet>
+  );
+}
+
+function TagLine({ tags }: { tags?: string[] }) {
+  if (!tags || tags.length === 0) return null;
+  return (
+    <span className="mt-2 flex flex-wrap gap-1">
+      {tags.map((tag) => (
+        <span key={tag} className="rounded-full bg-muted px-2 py-0.5 text-[11px]">
+          {tag}
+        </span>
+      ))}
+    </span>
+  );
+}
+
+function TagEditor({ tags, onChange }: { tags: string[]; onChange: (tags: string[]) => void }) {
+  const [draft, setDraft] = useState("");
+  return (
+    <form
+      className="space-y-2"
+      onSubmit={(event) => {
+        event.preventDefault();
+        if (!draft.trim()) return;
+        onChange([...tags, draft]);
+        setDraft("");
+      }}
+    >
+      <div className="flex flex-wrap gap-1">
+        {tags.map((tag) => (
+          <button
+            key={tag}
+            type="button"
+            className="rounded-full bg-muted px-2 py-0.5 text-xs"
+            onClick={() => onChange(tags.filter((item) => item !== tag))}
+          >
+            {tag} ×
+          </button>
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <Input value={draft} onChange={(event) => setDraft(event.target.value)} placeholder="Nova tag" className="h-10" aria-label="Nova tag" />
+        <Button type="submit" variant="outline" className="h-10 px-3">
+          Marcar
+        </Button>
+      </div>
+    </form>
   );
 }

@@ -83,6 +83,7 @@ export type Montage = {
   published?: boolean;
   authorId?: string;
   publishedOn?: string;
+  tags?: string[];
 };
 
 export type ProductionGroup = {
@@ -141,6 +142,7 @@ export type SaleItem = {
   tracking: string;
   returnNote: string;
   updatedOn: string;
+  tags?: string[];
 };
 
 export type Sale = {

@@ -18,6 +18,7 @@ import {
   setAccountRole,
   setClauses,
   setPrices,
+  setProductionTags,
   updateContract,
   updateMontage as writeMontage,
   updateProfile,
@@ -192,6 +193,9 @@ function withMontages(value: unknown): unknown {
         albumFormat: montage.albumFormat === "355x265" ? "355x265" : "305x235",
         albumFit: montage.albumFit === "recortar" ? "recortar" : "achatar",
         published: montage.published === true,
+        tags: Array.isArray(montage.tags)
+          ? montage.tags.filter((tag): tag is string => typeof tag === "string" && tag.trim().length > 0).slice(0, 8)
+          : [],
       };
     }),
   };
@@ -623,5 +627,7 @@ export function useStore() {
       run((state) => updateProfile(state, { actorId: load().viewerId ?? "", sellerId, phone, about })),
     createGroup: (name: string, month: string, itemIds: string[]) =>
       run((state) => createProductionGroup(state, { actorId: load().viewerId ?? "", name, month, itemIds })),
+    setTags: (input: { saleId?: string; itemId?: string; montageId?: string; tags: string[] }) =>
+      run((state) => setProductionTags(state, { actorId: load().viewerId ?? "", ...input })),
   };
 }

@@ -704,6 +704,7 @@ export function updateMontage(
     authorId: previous?.authorId || (publishing ? input.actorId : undefined),
     publishedOn: previous?.publishedOn || (publishing ? input.today : undefined),
     title: clip(input.montage.title ?? previous?.title ?? "", 80),
+    tags: cleanTags(input.montage.tags ?? previous?.tags ?? []),
   };
   const exists = state.montages.some((entry) => entry.id === montage.id);
   let next: State = {
@@ -762,6 +763,52 @@ export function updateProfile(
       sellers: state.sellers.map((person) => (person.id === seller.id ? { ...person, phone, about } : person)),
     },
     result: { ok: true, message: "Perfil atualizado.", data: { id: seller.id } },
+  };
+}
+
+export function cleanTags(value: string[]): string[] {
+  const seen = new Set<string>();
+  const tags: string[] = [];
+  for (const raw of value) {
+    const tag = raw.trim().replace(/\s+/g, " ").slice(0, 24);
+    const key = tag.toLocaleLowerCase("pt-BR");
+    if (tag.length < 2 || seen.has(key)) continue;
+    seen.add(key);
+    tags.push(tag);
+    if (tags.length === 8) break;
+  }
+  return tags;
+}
+
+export function setProductionTags(
+  state: State,
+  input: { actorId: string; saleId?: string; itemId?: string; montageId?: string; tags: string[] },
+): Outcome<{ id: string }> {
+  const actor = findSeller(state, input.actorId);
+  if (!actor || (actor.role !== "admin" && actor.role !== "operador")) {
+    return fail(state, "Só admin e operador marcam tags.");
+  }
+  const tags = cleanTags(input.tags);
+  if (input.saleId && input.itemId) {
+    const sale = findSale(state, input.saleId);
+    const item = sale?.items.find((entry) => entry.id === input.itemId);
+    if (!sale || !item) return fail(state, "Item não encontrado.");
+    return {
+      state: replaceSale(state, {
+        ...sale,
+        items: sale.items.map((entry) => (entry.id === item.id ? { ...entry, tags } : entry)),
+      }),
+      result: { ok: true, message: "Tags atualizadas.", data: { id: item.id } },
+    };
+  }
+  const montage = state.montages.find((entry) => entry.id === input.montageId);
+  if (!montage) return fail(state, "Montagem não encontrada.");
+  return {
+    state: {
+      ...state,
+      montages: state.montages.map((entry) => (entry.id === montage.id ? { ...entry, tags } : entry)),
+    },
+    result: { ok: true, message: "Tags atualizadas.", data: { id: montage.id } },
   };
 }
 
