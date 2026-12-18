@@ -477,7 +477,7 @@ export function ProductionPage() {
   );
 }
 
-function toPatch(sale: Sale, itemId: string, dropboxUrl: string, tracking: string): ContractPatch {
+function toPatch(sale: Sale, itemId: string, tracking: string): ContractPatch {
   return {
     deadline: sale.deadline,
     payment: sale.payment,
@@ -492,7 +492,7 @@ function toPatch(sale: Sale, itemId: string, dropboxUrl: string, tracking: strin
       qty: item.qty,
       unitPrice: item.unitPrice,
       details: item.details,
-      dropboxUrl: item.id === itemId ? dropboxUrl : item.dropboxUrl,
+      dropboxUrl: item.dropboxUrl,
       tracking: item.id === itemId ? tracking : item.tracking,
     })),
   };
@@ -514,14 +514,13 @@ function ItemSheet({
   const { updateContract, advanceItem, returnItem } = useStore();
   const graduate = findGraduate(state, sale.graduateId);
   const seller = findSeller(state, sale.sellerId);
-  const [link, setLink] = useState(item.dropboxUrl);
   const [tracking, setTracking] = useState(item.tracking);
   const [reason, setReason] = useState("");
   const product = PRODUCTS[item.kind];
   const pace = isAlbum(item.kind) ? albumPace(sale.createdOn, today) : null;
 
   function saveLocal(): boolean {
-    const result = updateContract(sale.id, toPatch(sale, item.id, link, tracking));
+    const result = updateContract(sale.id, toPatch(sale, item.id, tracking));
     if (!result.ok) {
       toast.error(result.message);
       return false;
@@ -584,15 +583,14 @@ function ItemSheet({
               Baixar arquivo do item
             </Button>
           ) : null}
-          <Field label="Link do Dropbox" hint="Opcional. Entra no ZIP junto com o contrato.">
-            <Input
-              value={link}
-              disabled={item.stage === "entregue"}
-              onChange={(event) => setLink(event.target.value)}
-              placeholder="https://www.dropbox.com/..."
-              className="h-10"
-            />
-          </Field>
+          {item.dropboxUrl ? (
+            <p className="text-sm">
+              Dropbox da venda{" "}
+              <a href={item.dropboxUrl} className="break-all text-primary" target="_blank" rel="noreferrer">
+                {item.dropboxUrl}
+              </a>
+            </p>
+          ) : null}
           {item.stage === "conferencia" || item.stage === "envio" || item.stage === "entregue" ? (
             <Field label="Rastreio">
               <Input value={tracking} onChange={(event) => setTracking(event.target.value)} className="h-10" placeholder="BR123456789BR" />
@@ -651,9 +649,7 @@ function ItemSheet({
                 if (!saveLocal()) return null;
                 const nextSale: Sale = {
                   ...sale,
-                  items: sale.items.map((entry) =>
-                    entry.id === item.id ? { ...entry, dropboxUrl: link.trim(), tracking } : entry,
-                  ),
+                  items: sale.items.map((entry) => (entry.id === item.id ? { ...entry, tracking } : entry)),
                 };
                 return zipRequestFromSale(state, nextSale);
               }}
