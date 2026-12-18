@@ -4,6 +4,7 @@ import { useEffect, useSyncExternalStore } from "react";
 import { todayStamp } from "@/lib/dates";
 import { normalizeEmail, sampleAccounts, sampleSellers } from "@/lib/accounts";
 import { isMagazinePage } from "@/lib/magazine";
+import { normalizeBook, normalizeClauses } from "@/lib/prices";
 import {
   advanceItem,
   cancelSale,
@@ -13,6 +14,9 @@ import {
   returnItem,
   saveGraduate,
   scheduleVisit,
+  setAccountRole,
+  setClauses,
+  setPrices,
   updateContract,
   updateMontage as writeMontage,
 } from "@/lib/ops";
@@ -26,6 +30,7 @@ import type {
   Montage,
   MontageTemplate,
   PlaceSaleInput,
+  PriceBook,
   Result,
   Role,
   Seller,
@@ -301,6 +306,8 @@ function migrate(raw: unknown): State | null {
     visits,
     montages: Array.isArray(candidate.montages) ? candidate.montages.filter((montage) => isMontage(montage)) : [],
     accounts: Array.isArray(candidate.accounts) ? candidate.accounts.filter((account) => isAccount(account)) : [],
+    prices: normalizeBook((candidate as { prices?: unknown }).prices),
+    clauses: normalizeClauses((candidate as { clauses?: unknown }).clauses),
   };
   return isState(next) ? next : null;
 }
@@ -308,6 +315,14 @@ function migrate(raw: unknown): State | null {
 let activeSession: SessionUser | null = null;
 let sessionKnown = false;
 let pullGen = 0;
+
+function attachStudio(state: State): State {
+  return {
+    ...state,
+    prices: normalizeBook(state.prices),
+    clauses: normalizeClauses(state.clauses),
+  };
+}
 
 function adopt(state: State, session: SessionUser): State {
   const sellers = state.sellers.some((person) => person.id === session.sellerId)
@@ -336,7 +351,7 @@ function load(): Snapshot {
       const prepared = ensureTeam(packed);
       const migrated = isState(prepared) ? prepared : migrate(packed);
       const teamed = migrated ? ensureTeam(migrated) : null;
-      if (teamed && isState(teamed)) state = teamed;
+      if (teamed && isState(teamed)) state = attachStudio(teamed);
       else {
         notice = "Os dados salvos neste navegador estavam incompletos. A operação começou vazia.";
       }
@@ -482,6 +497,8 @@ export function useStore() {
             ...fresh,
             sellers: snapshot.state.sellers,
             accounts: snapshot.state.accounts,
+            prices: snapshot.state.prices,
+            clauses: snapshot.state.clauses,
             seq: snapshot.state.seq,
           }
         : fresh;
@@ -558,6 +575,16 @@ export function useStore() {
         }
         return placeSale(state, { ...input, sellerId: actor.id, newSeller: null }, today);
       }),
+    setPrices: (sellerId: string, table: PriceBook["all"] | null) =>
+      run((state) => setPrices(state, { actorId: load().viewerId ?? "", sellerId, table })),
+    setClauses: (clauses: string[]) =>
+      run((state) => setClauses(state, { actorId: load().viewerId ?? "", clauses })),
+    setAccountRole: async (email: string, role: Role) => {
+      if (activeSession?.role !== "admin") return { ok: false as const, message: "Só o admin muda o tipo de conta." };
+      const result = await postJson("/api/auth/role", { email, role });
+      if (!result.ok) return result;
+      return run((state) => setAccountRole(state, { email, role }));
+    },
     updateContract: (saleId: string, patch: ContractPatch) =>
       run((state) => updateContract(state, saleId, patch)),
     advanceItem: (saleId: string, itemId: string, tracking?: string) =>

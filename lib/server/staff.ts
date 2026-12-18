@@ -83,6 +83,24 @@ export async function setStaffPassword(email: string, password: string): Promise
   return { ok: true };
 }
 
+export async function setStaffRole(
+  email: string,
+  role: Role,
+): Promise<{ ok: true; user: SessionUser } | { ok: false; message: string }> {
+  const normalized = normalizeEmail(email);
+  if (role !== "admin" && role !== "vendedor" && role !== "operador") {
+    return { ok: false, message: "Escolha admin, vendedor ou operador." };
+  }
+  const row = await findRow(normalized);
+  if (!row) return { ok: false, message: "Não há conta com esse e-mail." };
+  if (row.role === "admin" && role !== "admin") {
+    const admins = await sql<{ email: string }>("select email from staff_credentials where role = 'admin'");
+    if (admins.length < 2) return { ok: false, message: "O Sync precisa de pelo menos um admin." };
+  }
+  await sql("update staff_credentials set role = $1 where email = $2", [role, normalized]);
+  return { ok: true, user: { ...publicStaff(row), role } };
+}
+
 export async function createStaff(input: {
   name: string;
   email: string;

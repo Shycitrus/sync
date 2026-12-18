@@ -15,6 +15,9 @@ export type ContractFile = {
   clause: string;
   signatureGraduate: string;
   signatureSeller: string;
+  clauses?: string[];
+  digital?: boolean;
+  digitalPrice?: number;
   graduate: {
     name: string;
     phone: string;
@@ -34,6 +37,7 @@ export type ContractFile = {
     unitPrice: number;
     details: string;
     dropboxUrl: string;
+    fileName?: string;
     stage: Stage;
   }[];
 };
@@ -64,23 +68,36 @@ function signature(label: string, name: string, dataUrl: string): string {
 }
 
 export function contractHtml(file: ContractFile): string {
-  const gross = saleGross({ items: file.items });
-  const total = saleTotal({ items: file.items, discount: file.discount });
+  const gross = saleGross(file);
+  const total = saleTotal(file);
+  const clauses = file.clauses && file.clauses.length > 0 ? file.clauses : CLAUSES;
   const rows = file.items
     .map((item) => {
       const product = PRODUCTS[item.kind];
-      const link = item.dropboxUrl
-        ? "Link do Dropbox informado. O arquivo segue nesta pasta."
-        : "Aguardando o link do Dropbox.";
+      const notes = [
+        item.details || product.blurb,
+        item.fileName ? `Arquivo enviado: ${item.fileName}` : "",
+        item.dropboxUrl ? "Link do Dropbox informado. O arquivo segue nesta pasta." : "Aguardando o link do Dropbox.",
+      ].filter(Boolean);
       return `<tr>
         <td>${escapeHtml(osNumber(file.number, item.kind))}<br><span class="muted">${escapeHtml(STAGES[item.stage].label)}</span></td>
-        <td><strong>${escapeHtml(product.label)}</strong><br><span class="muted">${escapeHtml(item.details || product.blurb)}</span><br><span class="muted">${escapeHtml(link)}</span></td>
+        <td><strong>${escapeHtml(product.label)}</strong><br><span class="muted">${notes.map((note) => escapeHtml(note)).join("<br>")}</span></td>
         <td>${item.qty}</td>
         <td>${escapeHtml(formatMoney(item.unitPrice))}</td>
         <td>${escapeHtml(formatMoney(itemTotal(item)))}</td>
       </tr>`;
     })
     .join("");
+  const digitalRow =
+    file.digital && typeof file.digitalPrice === "number"
+      ? `<tr>
+        <td>Digital</td>
+        <td><strong>Arquivo digital</strong><br><span class="muted">Marcação na venda. Não entra na fila de produção.</span></td>
+        <td>1</td>
+        <td>${escapeHtml(formatMoney(file.digitalPrice))}</td>
+        <td>${escapeHtml(formatMoney(file.digitalPrice))}</td>
+      </tr>`
+      : "";
 
   const graduateLine = [
     file.graduate.course,
@@ -143,7 +160,7 @@ export function contractHtml(file: ContractFile): string {
       <thead>
         <tr><th>OS</th><th>Item</th><th>Qtd.</th><th>Preço</th><th>Total</th></tr>
       </thead>
-      <tbody>${rows}</tbody>
+      <tbody>${rows}${digitalRow}</tbody>
     </table>
     <div class="money">
       <p>Itens ${escapeHtml(formatMoney(gross))}</p>
@@ -156,7 +173,7 @@ export function contractHtml(file: ContractFile): string {
     ${block(file.clause, "Sem combinação extra.")}
     <h2>Condições</h2>
     <ol>
-      ${CLAUSES.map((clause) => `<li>${escapeHtml(clause)}</li>`).join("")}
+      ${clauses.map((clause) => `<li>${escapeHtml(clause)}</li>`).join("")}
     </ol>
     <h2>Assinaturas</h2>
     <div class="signs">

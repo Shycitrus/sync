@@ -7,11 +7,13 @@ export function itemTotal(item: Priced): number {
   return roundMoney(item.qty * item.unitPrice);
 }
 
-export function saleGross(sale: { items: Priced[] }): number {
-  return roundMoney(sale.items.reduce((sum, item) => sum + itemTotal(item), 0));
+export function saleGross(sale: { items: Priced[]; digital?: boolean; digitalPrice?: number }): number {
+  const items = sale.items.reduce((sum, item) => sum + itemTotal(item), 0);
+  const digital = sale.digital && typeof sale.digitalPrice === "number" && Number.isFinite(sale.digitalPrice) ? sale.digitalPrice : 0;
+  return roundMoney(items + digital);
 }
 
-export function saleTotal(sale: { items: Priced[]; discount: number }): number {
+export function saleTotal(sale: { items: Priced[]; discount: number; digital?: boolean; digitalPrice?: number }): number {
   return roundMoney(Math.max(0, saleGross(sale) - sale.discount));
 }
 

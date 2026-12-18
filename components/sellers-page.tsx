@@ -91,7 +91,7 @@ export function SellersPage() {
       <PageHeader
         eyebrow="Equipe"
         title="Vendedores"
-        description="Cada vendedor vê só as próprias visitas. Crie a conta da equipe aqui e redefina a senha quando precisar."
+        description="Cada vendedor vê só as próprias visitas. Aqui também entram novos admins, e um perfil já cadastrado pode passar a admin."
       />
       {sellers.length === 0 ? (
         <p className="text-sm text-muted-foreground">Nenhum vendedor ainda. A conta criada abaixo entra nesta lista.</p>
@@ -117,9 +117,81 @@ export function SellersPage() {
           })}
         </ul>
       )}
+      <AdminRoster />
       <NewAccount />
       <PasswordReset accounts={state.accounts} sellers={state.sellers} />
     </div>
+  );
+}
+
+function AdminRoster() {
+  const { state, setAccountRole } = useStore();
+  const [error, setError] = useState("");
+  if (!state) return null;
+  const admins = state.sellers.filter((person) => person.role === "admin");
+  const others = state.accounts
+    .map((account) => ({ account, person: state.sellers.find((seller) => seller.id === account.sellerId) ?? null }))
+    .filter((row) => row.person && row.person.role !== "admin");
+
+  return (
+    <section className="space-y-3">
+      <h2 className="text-sm font-medium">Administradores</h2>
+      {admins.length === 0 ? (
+        <p className="text-sm text-muted-foreground">Nenhum admin neste navegador.</p>
+      ) : (
+        <ul className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+          {admins.map((person) => {
+            const account = state.accounts.find((item) => item.sellerId === person.id);
+            return (
+              <li key={person.id} className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+                <span className="block font-medium">{person.name}</span>
+                <span className="mt-1 block text-sm text-muted-foreground">{account?.email ?? "Admin"}</span>
+              </li>
+            );
+          })}
+        </ul>
+      )}
+      {others.length > 0 ? (
+        <div className="space-y-2">
+          <h3 className="text-sm font-medium">Tornar um perfil cadastrado admin</h3>
+          <ul className="divide-y rounded-xl bg-card ring-1 ring-foreground/10">
+            {others.map(({ account, person }) => (
+              <li key={account.email} className="flex flex-wrap items-center justify-between gap-3 px-4 py-3">
+                <span>
+                  <span className="block text-sm font-medium">{person?.name}</span>
+                  <span className="block text-sm text-muted-foreground">
+                    {person ? ROLE_LABEL[person.role] : "Conta"} · {account.email}
+                  </span>
+                </span>
+                <Button
+                  type="button"
+                  variant="outline"
+                  className="h-9 px-3"
+                  onClick={() => {
+                    void (async () => {
+                      const result = await setAccountRole(account.email, "admin");
+                      if (!result.ok) {
+                        setError(result.message);
+                        return;
+                      }
+                      setError("");
+                      toast.success(result.message);
+                    })();
+                  }}
+                >
+                  Tornar admin
+                </Button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      {error ? (
+        <p role="alert" className="text-sm text-destructive">
+          {error}
+        </p>
+      ) : null}
+    </section>
   );
 }
 
@@ -159,7 +231,9 @@ function NewAccount() {
       }}
     >
       <h2 className="text-sm font-medium">Nova conta</h2>
-      <p className="text-sm text-muted-foreground">A pessoa entra com o e-mail e a senha definidos aqui. Você continua no login de admin.</p>
+      <p className="text-sm text-muted-foreground">
+        Escolha admin, vendedor ou operador. A pessoa entra com o e-mail e a senha definidos aqui. Você continua no login de admin.
+      </p>
       <Field label="Nome">
         <Input value={name} onChange={(event) => setName(event.target.value)} className="h-10" />
       </Field>

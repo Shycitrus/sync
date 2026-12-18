@@ -18,13 +18,13 @@ export function StudentFileField({
 }) {
   return (
     <Field
-      label="Arquivo do aluno"
+      label="Arquivo pessoal do Aluno"
       hint="Obrigatório para concluir o cadastro. Um arquivo basta, e ele segue para a produção."
     >
       <Input
         type="file"
         className="h-10"
-        aria-label="Arquivo do aluno"
+        aria-label="Arquivo pessoal do Aluno"
         onChange={(event) => {
           const next = event.target.files?.[0] ?? null;
           if (next && next.size > MAX_BYTES) {

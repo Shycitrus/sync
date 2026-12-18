@@ -3,6 +3,7 @@ import { findGraduate, findSale, findSeller } from "@/lib/lookup";
 import { saleLocked } from "@/lib/totals";
 import { emailLooksValid, normalizeEmail } from "@/lib/accounts";
 import { isMagazinePage } from "@/lib/magazine";
+import { PRICE_KEYS } from "@/lib/prices";
 import type {
   Account,
   ContractPatch,
@@ -13,6 +14,8 @@ import type {
   Montage,
   MontageTemplate,
   PlaceSaleInput,
+  PriceKey,
+  PriceTable,
   Result,
   Role,
   Sale,
@@ -173,6 +176,8 @@ export function placeSale(
     if (unitPrice === null) return fail(state, `O preço de ${PRODUCTS[kind].label} não está válido.`);
     const link = cleanDropbox(raw.dropboxUrl);
     if (!link.ok) return fail(state, `${PRODUCTS[kind].label}: ${link.message}`);
+    const named = raw.fileName.trim() ? cleanFileName(raw.fileName) : "";
+    if (raw.fileName.trim() && !named) return fail(state, `${PRODUCTS[kind].label}: o nome do arquivo não está válido.`);
     items.push({
       id: "",
       kind,
@@ -180,6 +185,7 @@ export function placeSale(
       unitPrice,
       details: cleanText(raw.details, 280),
       dropboxUrl: link.url,
+      fileName: named || "",
       stage: "producao",
       tracking: "",
       returnNote: "",
@@ -187,7 +193,13 @@ export function placeSale(
     });
   }
 
-  const gross = items.reduce((sum, item) => sum + item.qty * item.unitPrice, 0);
+  let digitalPrice = 0;
+  if (input.digital) {
+    const priced = cleanMoney(input.digitalPrice);
+    if (priced === null) return fail(state, "O preço do arquivo digital não está válido.");
+    digitalPrice = priced;
+  }
+  const gross = items.reduce((sum, item) => sum + item.qty * item.unitPrice, 0) + digitalPrice;
   if (discount > gross) return fail(state, "O desconto não pode passar do valor dos itens.");
 
   const numbered = { ...current, saleSeq: current.saleSeq + 1 };
@@ -208,6 +220,7 @@ export function placeSale(
     signatureGraduate: "",
     signatureSeller: "",
     digital: input.digital,
+    digitalPrice,
     items: items.map((item) => ({ ...item, id: `${saleIdTaken.id}-${item.kind}` })),
   };
 
@@ -303,7 +316,8 @@ export function updateContract(
     items.push({ ...current, qty, unitPrice, details, dropboxUrl: link.url, tracking });
   }
 
-  const gross = items.reduce((sum, item) => sum + item.qty * item.unitPrice, 0);
+  const digitalExtra = sale.digital && typeof sale.digitalPrice === "number" ? sale.digitalPrice : 0;
+  const gross = items.reduce((sum, item) => sum + item.qty * item.unitPrice, 0) + digitalExtra;
   if (discount > gross) return fail(state, "O desconto não pode passar do valor dos itens.");
 
   const next: Sale = {
@@ -517,6 +531,85 @@ export function registerAccount(
   return {
     state: { ...state, sellers: [...state.sellers, seller], accounts: [...state.accounts, account] },
     result: { ok: true, message: `Conta de ${name} criada.`, data: { sellerId: id } },
+  };
+}
+
+export function setAccountRole(state: State, input: { email: string; role: Role }): Outcome<{ sellerId: string }> {
+  const email = normalizeEmail(input.email);
+  if (input.role !== "admin" && input.role !== "vendedor" && input.role !== "operador") {
+    return fail(state, "Escolha admin, vendedor ou operador.");
+  }
+  const account = state.accounts.find((item) => item.email === email);
+  const seller = account ? findSeller(state, account.sellerId) : null;
+  if (!account || !seller) return fail(state, "Não há conta com esse e-mail neste navegador.");
+  const admins = state.sellers.filter((person) => person.role === "admin");
+  if (seller.role === "admin" && input.role !== "admin" && admins.length < 2) {
+    return fail(state, "O Sync precisa de pelo menos um admin.");
+  }
+  return {
+    state: {
+      ...state,
+      sellers: state.sellers.map((person) => (person.id === seller.id ? { ...person, role: input.role } : person)),
+    },
+    result: {
+      ok: true,
+      message: input.role === "admin" ? `${seller.name} agora é admin.` : `${seller.name} deixou de ser admin.`,
+      data: { sellerId: seller.id },
+    },
+  };
+}
+
+function readPriceTable(raw: Partial<Record<PriceKey, number>>): PriceTable | null {
+  const table = {} as PriceTable;
+  for (const key of PRICE_KEYS) {
+    const priced = cleanMoney(raw[key] ?? -1);
+    if (priced === null) return null;
+    table[key] = priced;
+  }
+  return table;
+}
+
+export function setPrices(
+  state: State,
+  input: { actorId: string; sellerId: string; table: Partial<Record<PriceKey, number>> | null },
+): Outcome<object> {
+  const actor = findSeller(state, input.actorId);
+  if (!actor || actor.role !== "admin") return fail(state, "Só o admin muda a precificação.");
+  if (input.sellerId === "todos") {
+    const table = input.table ? readPriceTable(input.table) : null;
+    if (!table) return fail(state, "Um dos preços não está válido.");
+    return {
+      state: { ...state, prices: { ...state.prices, all: table } },
+      result: { ok: true, message: "Preços de todos atualizados.", data: {} },
+    };
+  }
+  const person = findSeller(state, input.sellerId);
+  if (!person) return fail(state, "Escolha a pessoa da precificação.");
+  if (!input.table) {
+    const users = { ...state.prices.users };
+    delete users[person.id];
+    return {
+      state: { ...state, prices: { ...state.prices, users } },
+      result: { ok: true, message: `${person.name} volta a usar o preço de todos.`, data: {} },
+    };
+  }
+  const table = readPriceTable(input.table);
+  if (!table) return fail(state, "Um dos preços não está válido.");
+  return {
+    state: { ...state, prices: { ...state.prices, users: { ...state.prices.users, [person.id]: table } } },
+    result: { ok: true, message: `Preços de ${person.name} atualizados.`, data: {} },
+  };
+}
+
+export function setClauses(state: State, input: { actorId: string; clauses: string[] }): Outcome<object> {
+  const actor = findSeller(state, input.actorId);
+  if (!actor || actor.role !== "admin") return fail(state, "Só o admin muda as cláusulas.");
+  if (!Array.isArray(input.clauses)) return fail(state, "Inclua pelo menos uma cláusula.");
+  const clauses = input.clauses.map((item) => cleanText(item, 400)).filter(Boolean).slice(0, 20);
+  if (clauses.length === 0) return fail(state, "Inclua pelo menos uma cláusula.");
+  return {
+    state: { ...state, clauses },
+    result: { ok: true, message: "Cláusulas padrão atualizadas. Os próximos contratos usam este texto.", data: {} },
   };
 }
 

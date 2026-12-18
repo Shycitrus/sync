@@ -13,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import {
-  CLAUSES,
   PAYMENTS,
   PRODUCTS,
   STAGES,
@@ -311,7 +310,7 @@ function ContractEditor({ state, sale }: { state: State; sale: Sale }) {
         <section className="mt-6 space-y-4">
           <h3 className="text-sm font-medium">Itens</h3>
           <p className="no-print text-sm text-muted-foreground">
-            Arquivo do cadastro: {graduate?.fileName || "ainda não enviado"}.
+            Arquivo pessoal: {graduate?.fileName || "ainda não enviado"}.
             {sale.digital ? " Arquivo digital marcado nesta venda." : " Sem arquivo digital."}
             {" "}
             O link do Dropbox continua opcional e entra no ZIP quando estiver preenchido.
@@ -327,6 +326,7 @@ function ContractEditor({ state, sale }: { state: State; sale: Sale }) {
                   <div>
                     <p className="text-xs text-muted-foreground">{osNumber(sale.number, item.kind)}</p>
                     <p className="font-medium">{product.label}</p>
+                    {item.fileName ? <p className="text-sm text-muted-foreground">Arquivo: {item.fileName}</p> : null}
                   </div>
                   <StagePill stage={item.stage} />
                 </div>
@@ -486,10 +486,27 @@ function ContractEditor({ state, sale }: { state: State; sale: Sale }) {
         </section>
 
         <div className="mt-4 text-right text-sm">
-          <p>Itens <Money value={saleGross({ items: previewItems })} /></p>
+          <p>
+            Itens{" "}
+            <Money
+              value={saleGross({
+                items: previewItems,
+                digital: sale.digital,
+                digitalPrice: sale.digitalPrice,
+              })}
+            />
+          </p>
           {discountPreview > 0 ? <p>Desconto <Money value={discountPreview} /></p> : null}
           <p className="text-base font-semibold">
-            Total <Money value={saleTotal({ items: previewItems, discount: discountPreview })} />
+            Total{" "}
+            <Money
+              value={saleTotal({
+                items: previewItems,
+                discount: discountPreview,
+                digital: sale.digital,
+                digitalPrice: sale.digitalPrice,
+              })}
+            />
           </p>
           <p className="text-muted-foreground">
             {paymentPhrase(draft.payment, Number(draft.installments) || 1)}
@@ -517,7 +534,7 @@ function ContractEditor({ state, sale }: { state: State; sale: Sale }) {
         <section className="mt-6">
           <h3 className="text-sm font-medium">Condições</h3>
           <ol className="mt-2 list-decimal space-y-2 pl-5 text-sm leading-relaxed">
-            {CLAUSES.map((clause) => (
+            {state.clauses.map((clause) => (
               <li key={clause}>{clause}</li>
             ))}
           </ol>

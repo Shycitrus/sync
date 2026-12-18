@@ -16,8 +16,9 @@ import { PAYMENTS, PRODUCT_ORDER, PRODUCTS } from "@/lib/catalog";
 import { addDays, todayStamp } from "@/lib/dates";
 import { saveStudentFile } from "@/lib/files";
 import { moneyInput, parseDecimal } from "@/lib/format";
+import { priceFor } from "@/lib/prices";
 import { useStore } from "@/lib/store";
-import type { GraduateDraft, ItemKind, Payment, PlaceSaleInput, State } from "@/lib/types";
+import type { GraduateDraft, ItemKind, Payment, PlaceSaleInput, PriceBook, State } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const ICONS = {
@@ -33,17 +34,21 @@ type ItemDraft = {
   qty: string;
   price: string;
   details: string;
+  dropbox: string;
+  file: File | null;
 };
 
-function blankItems(): Record<ItemKind, ItemDraft> {
+function blankItems(book: PriceBook, sellerId: string): Record<ItemKind, ItemDraft> {
   return Object.fromEntries(
     PRODUCT_ORDER.map((kind) => [
       kind,
       {
         on: false,
         qty: "1",
-        price: moneyInput(PRODUCTS[kind].price),
+        price: moneyInput(priceFor(book, sellerId, kind)),
         details: "",
+        dropbox: "",
+        file: null,
       },
     ]),
   ) as Record<ItemKind, ItemDraft>;
@@ -87,7 +92,7 @@ function SaleEditor({
   const [graduateMode, setGraduateMode] = useState<"lista" | "novo">(linked ? "lista" : "novo");
   const [graduateId, setGraduateId] = useState(linked ? preset : state.graduates[0]?.id ?? "");
   const [graduate, setGraduate] = useState<GraduateDraft>(emptyGraduate());
-  const [items, setItems] = useState(blankItems);
+  const [items, setItems] = useState(() => blankItems(state.prices, sellerId));
   const [deadline, setDeadline] = useState(addDays(todayStamp(), 21));
   const [payment, setPayment] = useState<Payment>("pix");
   const [installments, setInstallments] = useState("1");
@@ -95,6 +100,7 @@ function SaleEditor({
   const [notes, setNotes] = useState("");
   const [file, setFile] = useState<File | null>(null);
   const [digital, setDigital] = useState(false);
+  const [digitalPrice, setDigitalPrice] = useState(() => moneyInput(priceFor(state.prices, sellerId, "digital")));
   const [error, setError] = useState("");
 
   function updateItem(kind: ItemKind, patch: Partial<ItemDraft>) {
@@ -108,6 +114,7 @@ function SaleEditor({
     const qty = Number(items[kind].qty) || 0;
     gross += price * qty;
   }
+  if (digital) gross += parseDecimal(digitalPrice) ?? 0;
   const discountValue = discount.trim() ? parseDecimal(discount) ?? 0 : 0;
 
   async function submit(event: React.FormEvent) {
@@ -133,12 +140,18 @@ function SaleEditor({
         qty,
         unitPrice,
         details: draft.details,
-        dropboxUrl: "",
+        dropboxUrl: draft.dropbox,
+        fileName: draft.file?.name ?? "",
       });
     }
     const discountNumber = discount.trim() ? parseDecimal(discount) : 0;
     if (discountNumber === null) {
       setError("O desconto não está válido.");
+      return;
+    }
+    const digitalNumber = digital ? parseDecimal(digitalPrice) : 0;
+    if (digitalNumber === null) {
+      setError("O preço do arquivo digital não está válido.");
       return;
     }
     const result = placeSale({
@@ -153,6 +166,7 @@ function SaleEditor({
       notes,
       fileName: file?.name ?? "",
       digital,
+      digitalPrice: digitalNumber,
       items: payloadItems,
     });
     if (!result.ok) {
@@ -163,7 +177,18 @@ function SaleEditor({
       try {
         await saveStudentFile(result.data.graduateId, file);
       } catch {
-        toast.error("A venda entrou, mas o arquivo não ficou salvo neste navegador. Envie de novo na ficha do formando.");
+        toast.error("A venda entrou, mas o arquivo pessoal não ficou salvo neste navegador.");
+      }
+    }
+    if (result.data?.saleId) {
+      for (const kind of PRODUCT_ORDER) {
+        const attached = items[kind];
+        if (!attached.on || !attached.file) continue;
+        try {
+          await saveStudentFile(`item/${result.data.saleId}-${kind}`, attached.file);
+        } catch {
+          toast.error(`A venda entrou, mas o arquivo de ${PRODUCTS[kind].label} não ficou salvo neste navegador.`);
+        }
       }
     }
     toast.success(result.message);
@@ -280,25 +305,71 @@ function SaleEditor({
                         />
                       </Field>
                     </div>
+                    <div className="sm:col-span-2">
+                      <Field label="Arquivo deste item" hint="Opcional. Fica neste navegador, junto da venda.">
+                        <input
+                          type="file"
+                          className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-2"
+                          onChange={(event) => {
+                            const next = event.target.files?.[0] ?? null;
+                            if (next && next.size > 40 * 1024 * 1024) {
+                              setError("O arquivo passa de 40 MB. Envie um arquivo menor.");
+                              event.target.value = "";
+                              updateItem(kind, { file: null });
+                              return;
+                            }
+                            setError("");
+                            updateItem(kind, { file: next });
+                          }}
+                        />
+                        <span className="block text-sm text-muted-foreground">
+                          {draft.file ? `Selecionado: ${draft.file.name}` : "Nenhum arquivo deste item."}
+                        </span>
+                      </Field>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <Field label="Link do Dropbox" hint="Opcional. Cole o link público da pasta ou do arquivo.">
+                        <Input
+                          value={draft.dropbox}
+                          onChange={(event) => updateItem(kind, { dropbox: event.target.value })}
+                          className="h-10"
+                          placeholder="https://www.dropbox.com/..."
+                        />
+                      </Field>
+                    </div>
                   </div>
                 ) : null}
               </article>
             );
           })}
         </div>
-        <label className="flex items-start gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-          <Checkbox
-            className="mt-0.5"
-            checked={digital}
-            onCheckedChange={(value) => setDigital(value === true)}
-          />
-          <span>
-            <span className="block font-medium">Arquivo digital</span>
-            <span className="block text-sm text-muted-foreground">
-              Só uma marcação. Não pede outro arquivo e não entra na fila como item.
+        <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+          <label className="flex items-start gap-3">
+            <Checkbox
+              className="mt-0.5"
+              checked={digital}
+              onCheckedChange={(value) => setDigital(value === true)}
+            />
+            <span>
+              <span className="block font-medium">Arquivo digital</span>
+              <span className="block text-sm text-muted-foreground">
+                Entra no total da venda. Não pede outro arquivo e não entra na fila como item.
+              </span>
             </span>
-          </span>
-        </label>
+          </label>
+          {digital ? (
+            <div className="mt-3 max-w-xs">
+              <Field label="Preço do arquivo digital">
+                <Input
+                  inputMode="decimal"
+                  value={digitalPrice}
+                  onChange={(event) => setDigitalPrice(event.target.value)}
+                  className="h-10"
+                />
+              </Field>
+            </div>
+          ) : null}
+        </div>
       </section>
 
       <section className="grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:grid-cols-2">

@@ -11,6 +11,15 @@ export type Payment = "pix" | "dinheiro" | "cartao" | "boleto";
 
 export type Role = "admin" | "vendedor" | "operador";
 
+export type PriceKey = ItemKind | "digital";
+
+export type PriceTable = Record<PriceKey, number>;
+
+export type PriceBook = {
+  all: PriceTable;
+  users: Record<string, Partial<PriceTable>>;
+};
+
 export type Seller = {
   id: string;
   name: string;
@@ -112,6 +121,7 @@ export type SaleItem = {
   unitPrice: number;
   details: string;
   dropboxUrl: string;
+  fileName?: string;
   stage: Stage;
   tracking: string;
   returnNote: string;
@@ -133,6 +143,7 @@ export type Sale = {
   signatureGraduate: string;
   signatureSeller: string;
   digital: boolean;
+  digitalPrice?: number;
   items: SaleItem[];
 };
 
@@ -145,6 +156,8 @@ export type State = {
   visits: Visit[];
   montages: Montage[];
   accounts: Account[];
+  prices: PriceBook;
+  clauses: string[];
 };
 
 export type Result<T extends object = Record<string, never>> =
@@ -165,12 +178,14 @@ export type PlaceSaleInput = {
   notes: string;
   fileName: string;
   digital: boolean;
+  digitalPrice: number;
   items: {
     kind: ItemKind;
     qty: number;
     unitPrice: number;
     details: string;
     dropboxUrl: string;
+    fileName: string;
   }[];
 };
 

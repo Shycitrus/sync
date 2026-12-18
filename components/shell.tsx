@@ -11,7 +11,9 @@ import {
   MenuIcon,
   PenLineIcon,
   RotateCcwIcon,
+  ScrollTextIcon,
   SearchIcon,
+  TagsIcon,
   UserRoundIcon,
   WorkflowIcon,
   XIcon,
@@ -62,6 +64,8 @@ function navFor(role: Role): NavItem[] {
       ...NAV,
       { href: "/visitas", label: "Visitas", icon: CalendarIcon, badge: "visitas" },
       { href: "/vendedores", label: "Vendedores", icon: UserRoundIcon },
+      { href: "/precificacao", label: "Precificação", icon: TagsIcon },
+      { href: "/clausulas", label: "Cláusulas", icon: ScrollTextIcon },
     ];
   }
   if (role === "vendedor") {

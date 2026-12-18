@@ -35,6 +35,9 @@ export function zipRequestFromSale(state: State, sale: Sale): ZipRequest | null 
     discount: sale.discount,
     notes: sale.notes,
     clause: sale.clause,
+    clauses: state.clauses,
+    digital: sale.digital,
+    digitalPrice: sale.digitalPrice,
     signatureGraduate: sale.signatureGraduate,
     signatureSeller: sale.signatureSeller,
     graduate: {
@@ -56,6 +59,7 @@ export function zipRequestFromSale(state: State, sale: Sale): ZipRequest | null 
       unitPrice: item.unitPrice,
       details: item.details,
       dropboxUrl: item.dropboxUrl,
+      fileName: item.fileName || "",
       stage: item.stage,
     })),
   };
@@ -143,11 +147,22 @@ export function parseZipRequest(
       unitPrice,
       details: cleanText(String(item.details ?? ""), 280),
       dropboxUrl: link.url,
+      fileName: typeof item.fileName === "string" ? cleanText(item.fileName, 120) : "",
       stage: stageRaw,
     });
   }
-  const gross = items.reduce((sum, item) => sum + item.qty * item.unitPrice, 0);
+  const digital = body.digital === true;
+  const digitalPrice = digital ? cleanMoney(Number(body.digitalPrice ?? 0)) : 0;
+  if (digitalPrice === null) return fail("O preço do arquivo digital não está válido.");
+  const gross = items.reduce((sum, item) => sum + item.qty * item.unitPrice, 0) + digitalPrice;
   if (discount > gross) return fail("O desconto não pode passar do valor dos itens.");
+  const clauses = Array.isArray(body.clauses)
+    ? body.clauses
+        .filter((item): item is string => typeof item === "string")
+        .map((item) => cleanText(item, 400))
+        .filter(Boolean)
+        .slice(0, 20)
+    : undefined;
   return {
     ok: true,
     value: {
@@ -159,6 +174,9 @@ export function parseZipRequest(
       discount,
       notes: cleanText(String(body.notes ?? ""), 800),
       clause: cleanText(String(body.clause ?? ""), 800),
+      clauses,
+      digital,
+      digitalPrice,
       signatureGraduate,
       signatureSeller,
       graduate: {

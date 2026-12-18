@@ -59,8 +59,8 @@ export function GraduateFields({
       <Field label="Curso">
         <Input value={value.course} onChange={(event) => set("course", event.target.value)} className="h-10" placeholder="Curso" />
       </Field>
-      <Field label="Escola">
-        <Input value={value.institution} onChange={(event) => set("institution", event.target.value)} className="h-10" placeholder="Escola" />
+      <Field label="Escola/Faculdade">
+        <Input value={value.institution} onChange={(event) => set("institution", event.target.value)} className="h-10" placeholder="Escola ou faculdade" />
       </Field>
       <Field label="Turma">
         <Input value={value.className} onChange={(event) => set("className", event.target.value)} className="h-10" placeholder="Ano ou turma" />
