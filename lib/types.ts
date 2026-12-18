@@ -26,6 +26,7 @@ export type Seller = {
   name: string;
   phone: string;
   role: Role;
+  about?: string;
 };
 
 export type Visit = {
@@ -80,6 +81,16 @@ export type Montage = {
   albumFormat: AlbumFormat;
   albumFit?: AlbumFit;
   published?: boolean;
+  authorId?: string;
+  publishedOn?: string;
+};
+
+export type ProductionGroup = {
+  id: string;
+  name: string;
+  month: string;
+  itemIds: string[];
+  manual: boolean;
 };
 
 export type Account = {
@@ -162,6 +173,7 @@ export type State = {
   accounts: Account[];
   prices: PriceBook;
   clauses: string[];
+  groups: ProductionGroup[];
 };
 
 export type Result<T extends object = Record<string, never>> =

@@ -1,50 +1,67 @@
 "use client";
 
 import Link from "next/link";
-import { BOARD_STAGES, PRODUCTS, STAGES } from "@/lib/catalog";
+import { albumPace, isAlbum } from "@/lib/album";
+import { PRODUCTS } from "@/lib/catalog";
 import { todayStamp } from "@/lib/dates";
-import { formatLong, greeting } from "@/lib/format";
+import { formatDay, formatLong, formatMoney, greeting } from "@/lib/format";
 import { findGraduate, findSeller } from "@/lib/lookup";
 import { useStore } from "@/lib/store";
 import { saleTotal } from "@/lib/totals";
-import type { Stage } from "@/lib/types";
-import { Money, PageHeader, Pending, StagePill } from "@/components/bits";
+import type { Sale, SaleItem } from "@/lib/types";
+import { PageHeader, Pending } from "@/components/bits";
 import { buttonVariants } from "@/components/ui/button";
 
-const FLOW: { stage: Stage; text: string }[] = [
-  { stage: "venda", text: "Na casa do formando, o vendedor fecha os itens e o contrato nasce preenchido." },
-  { stage: "producao", text: "O arquivo do cadastro já entra na produção, junto com álbum, revista, diploma e os demais itens." },
-  { stage: "conferencia", text: "Alguém confere o material. Se falhar, volta para produção com o motivo." },
-  { stage: "envio", text: "O item conferido sai para o formando, com rastreio." },
-];
+type Row = { sale: Sale; item: SaleItem };
 
 export function HomePage() {
-  const { ready, state } = useStore();
+  const { ready, state, viewerId } = useStore();
   if (!ready || !state) return <Pending />;
   const today = todayStamp();
-  const items = state.sales.flatMap((sale) => sale.items.map((item) => ({ sale, item })));
-  const count = (stage: Stage) => items.filter((entry) => entry.item.stage === stage).length;
-  const recent = state.sales.slice(0, 5);
+  const month = today.slice(0, 7);
+  const viewer = state.sellers.find((person) => person.id === viewerId) ?? null;
+  const own = viewer?.role === "vendedor";
+  const sales = state.sales.filter((sale) => !own || sale.sellerId === viewer?.id);
+  const rows: Row[] = sales.flatMap((sale) => sale.items.map((item) => ({ sale, item })));
+  const sold = sales.filter((sale) => sale.createdOn.startsWith(month));
+  const soldItems = sold.flatMap((sale) => sale.items);
+  const soldAlbums = soldItems.filter((item) => isAlbum(item.kind)).length;
+  const revenue = sold.reduce((sum, sale) => sum + saleTotal(sale), 0);
+  const produced = rows.filter(
+    (row) =>
+      row.item.updatedOn.startsWith(month) &&
+      (row.item.stage === "conferencia" || row.item.stage === "envio" || row.item.stage === "entregue"),
+  );
+  const late = rows.filter((row) => {
+    if (row.item.stage === "entregue") return false;
+    if (isAlbum(row.item.kind) && albumPace(row.sale.createdOn, today) === "atrasado") return true;
+    return row.sale.deadline < today;
+  });
 
   return (
     <div className="space-y-8">
       <PageHeader
         eyebrow={`${greeting()} · ${formatLong(today)}`}
-        title="A visita vira contrato e ordem de serviço"
-        description="O vendedor registra a venda na casa do formando, com um arquivo no cadastro. O Sync preenche o contrato e acompanha cada item até o envio."
+        title={own ? "Seu mês" : "Painel"}
         actions={
-          <Link href="/vender" className={buttonVariants({ className: "h-10 px-3" })}>
-            Registrar venda
-          </Link>
+          viewer?.role === "operador" ? (
+            <Link href="/producao" className={buttonVariants({ className: "h-10 px-3" })}>
+              Produção
+            </Link>
+          ) : (
+            <Link href="/vender" className={buttonVariants({ className: "h-10 px-3" })}>
+              Nova venda
+            </Link>
+          )
         }
       />
 
       <section className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
         {[
-          ["Contratos", String(state.sales.length)],
-          ["Em produção", String(count("producao"))],
-          ["Em conferência", String(count("conferencia"))],
-          ["Para enviar", String(count("envio"))],
+          ["Vendas no mês", String(sold.length)],
+          ["Álbuns vendidos", String(soldAlbums)],
+          ["Itens produzidos", String(produced.length)],
+          ["Atrasados", String(late.length)],
         ].map(([label, value]) => (
           <article key={label} className="rounded-xl bg-card px-4 py-3 ring-1 ring-foreground/10">
             <p className="text-xs text-muted-foreground">{label}</p>
@@ -53,70 +70,66 @@ export function HomePage() {
         ))}
       </section>
 
-      <section>
-        <h2 className="text-sm font-medium">O caminho de cada item</h2>
-        <ol className="mt-3 grid gap-3 md:grid-cols-4">
-          {FLOW.map((step, index) => (
-            <li key={step.stage} className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-              <div className="flex items-center justify-between gap-2">
-                <p className="text-xs font-medium text-primary">0{index + 1}</p>
-                <StagePill stage={step.stage} />
-              </div>
-              <p className="mt-2 font-medium">{STAGES[step.stage].label}</p>
-              <p className="mt-1 text-sm text-muted-foreground">{step.text}</p>
-              <p className="mt-3 text-sm tabular-nums text-muted-foreground">
-                {count(step.stage)} {count(step.stage) === 1 ? "item" : "itens"}
-              </p>
-            </li>
-          ))}
-        </ol>
-        <p className="mt-3 text-sm text-muted-foreground">
-          <Link href="/producao" className="font-medium text-primary">
-            Abrir a fila
-          </Link>
-          {BOARD_STAGES.map((stage) => ` · ${STAGES[stage].label}`).join("")}
-          {count("entregue") > 0 ? ` · ${count("entregue")} entregues` : ""}
-        </p>
-      </section>
+      <p className="text-sm text-muted-foreground">
+        Faturado no mês: <span className="font-medium text-foreground">{formatMoney(revenue)}</span>
+        {" · "}
+        {soldItems.length} {soldItems.length === 1 ? "item" : "itens"}
+      </p>
 
-      <section>
-        <div className="min-w-0">
-          <h2 className="text-sm font-medium">Contratos recentes</h2>
-          {recent.length === 0 ? (
-            <p className="mt-3 rounded-xl bg-card px-4 py-6 text-sm text-muted-foreground ring-1 ring-foreground/10">
-              Nenhum contrato ainda. A primeira venda nasce em Vender.
-            </p>
+      <section className="grid gap-6 lg:grid-cols-2">
+        <div>
+          <h2 className="text-sm font-medium">Atrasados</h2>
+          {late.length === 0 ? (
+            <p className="mt-3 rounded-xl bg-card px-4 py-6 text-sm text-muted-foreground ring-1 ring-foreground/10">Nenhum.</p>
           ) : (
-          <ul className="mt-3 divide-y rounded-xl bg-card ring-1 ring-foreground/10">
-            {recent.map((sale) => {
-              const graduate = findGraduate(state, sale.graduateId);
-              const seller = findSeller(state, sale.sellerId);
-              return (
-                <li key={sale.id}>
-                  <Link href={`/vendas/${sale.id}`} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/60">
-                    <span className="min-w-0">
-                      <span className="block truncate font-medium">
-                        {sale.number} · {graduate?.name ?? "Formando"}
+            <ul className="mt-3 divide-y rounded-xl bg-card ring-1 ring-foreground/10">
+              {late.slice(0, 8).map((row) => {
+                const graduate = findGraduate(state, row.sale.graduateId);
+                return (
+                  <li key={row.item.id}>
+                    <Link href={`/vendas/${row.sale.id}`} className="block px-4 py-3 hover:bg-muted/60">
+                      <span className="block font-medium">
+                        {PRODUCTS[row.item.kind].label} · {graduate?.name ?? "Formando"}
                       </span>
-                      <span className="block truncate text-sm text-muted-foreground">
-                        {seller?.name ?? "Vendedor"} · {sale.items.map((item) => PRODUCTS[item.kind].label).join(", ")}
+                      <span className="block text-sm text-muted-foreground">
+                        {graduate?.institution || "Sem escola"} · prazo {formatDay(row.sale.deadline)}
                       </span>
-                    </span>
-                    <span className="shrink-0 text-sm">
-                      <Money value={saleTotal(sale)} />
-                    </span>
-                  </Link>
-                </li>
-              );
-            })}
-          </ul>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+        </div>
+        <div>
+          <h2 className="text-sm font-medium">Vendas do mês</h2>
+          {sold.length === 0 ? (
+            <p className="mt-3 rounded-xl bg-card px-4 py-6 text-sm text-muted-foreground ring-1 ring-foreground/10">Nenhuma.</p>
+          ) : (
+            <ul className="mt-3 divide-y rounded-xl bg-card ring-1 ring-foreground/10">
+              {sold.slice(0, 8).map((sale) => {
+                const graduate = findGraduate(state, sale.graduateId);
+                const seller = findSeller(state, sale.sellerId);
+                return (
+                  <li key={sale.id}>
+                    <Link href={`/vendas/${sale.id}`} className="flex items-center justify-between gap-3 px-4 py-3 hover:bg-muted/60">
+                      <span className="min-w-0">
+                        <span className="block truncate font-medium">
+                          {sale.number} · {graduate?.name ?? "Formando"}
+                        </span>
+                        <span className="block truncate text-sm text-muted-foreground">
+                          {seller?.name ?? "Vendedor"} · {sale.items.map((item) => PRODUCTS[item.kind].label).join(", ")}
+                        </span>
+                      </span>
+                      <span className="shrink-0 text-sm tabular-nums">{formatMoney(saleTotal(sale))}</span>
+                    </Link>
+                  </li>
+                );
+              })}
+            </ul>
           )}
         </div>
       </section>
-
-      <p className="text-xs text-muted-foreground">
-        Contratos e arquivos ficam neste navegador.
-      </p>
     </div>
   );
 }

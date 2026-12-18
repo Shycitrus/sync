@@ -15,5 +15,6 @@ export function createSeed(today: string): State {
     accounts: sampleAccounts(),
     prices: emptyPriceBook(),
     clauses: defaultClauses(),
+    groups: [],
   };
 }

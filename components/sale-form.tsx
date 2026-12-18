@@ -126,18 +126,16 @@ function SaleEditor({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    const listed = state.graduates.find((person) => person.id === graduateId);
-    const needsFile = graduateMode === "novo" || !listed?.fileName;
-    if (needsFile && !file) {
-      setError("Envie um arquivo para concluir o cadastro. Um arquivo basta.");
-      return;
-    }
     const payloadItems = [];
     for (const kind of PRODUCT_ORDER) {
       const draft = items[kind];
       if (!draft.on) continue;
       const qty = Number(draft.qty);
       const unitPrice = parseDecimal(draft.price);
+      if (!draft.file) {
+        setError(`Envie o arquivo de ${PRODUCTS[kind].label}.`);
+        return;
+      }
       if (!draft.price.trim()) {
         setError(`O preço de ${PRODUCTS[kind].label} está a definir. O admin precisa gravar esse valor.`);
         return;
@@ -215,7 +213,7 @@ function SaleEditor({
       <PageHeader
         eyebrow="Na casa do formando"
         title="Nova venda"
-        description="O formando e os itens desta visita. Um arquivo no cadastro basta para seguir, e os itens entram direto na produção."
+        description="Formando, itens e o arquivo de cada item."
       />
 
       <section className="space-y-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
@@ -256,9 +254,7 @@ function SaleEditor({
       <section className="space-y-3">
         <div>
           <h2 className="text-sm font-medium">Itens da formatura</h2>
-          <p className="mt-1 text-sm text-muted-foreground">
-            O preço de tabela pode mudar na hora. O arquivo do cadastro segue com todos os itens para a produção.
-          </p>
+          <p className="mt-1 text-sm text-muted-foreground">Cada item incluído precisa do arquivo.</p>
         </div>
         <div className="grid gap-3">
           {PRODUCT_ORDER.map((kind) => {
@@ -326,7 +322,7 @@ function SaleEditor({
                       </Field>
                     </div>
                     <div className="sm:col-span-2">
-                      <Field label="Arquivo deste item" hint="Opcional. Fica neste navegador, junto da venda.">
+                      <Field label="Arquivo deste item">
                         <input
                           type="file"
                           className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-2"
@@ -372,9 +368,7 @@ function SaleEditor({
             />
             <span>
               <span className="block font-medium">Arquivo digital</span>
-              <span className="block text-sm text-muted-foreground">
-                Entra no total da venda. Não pede outro arquivo e não entra na fila como item.
-              </span>
+              <span className="block text-sm text-muted-foreground">Entra no total. Não vai para a fila.</span>
             </span>
           </label>
           {digital ? (

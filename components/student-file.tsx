@@ -19,7 +19,7 @@ export function StudentFileField({
   return (
     <Field
       label="Arquivo pessoal do Aluno"
-      hint="Obrigatório para concluir o cadastro. Um arquivo basta, e ele segue para a produção."
+      hint="Opcional."
     >
       <Input
         type="file"

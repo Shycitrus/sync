@@ -22,7 +22,7 @@ function mountable(kind: ItemKind): boolean {
 }
 
 function task(kind: ItemKind): string {
-  if (kind === "revista") return "Revista em booklet, com templates opcionais";
+  if (kind === "revista") return "Booklet 24 × 30 cm";
   if (kind === "diploma") return "Enviar o arquivo do diploma";
   if (kind === "foto_tela") return "Recorte ou escala em 30×40 ou 40×30";
   return "Fotos do álbum, exclusão e PDF na medida";
@@ -34,7 +34,7 @@ function blank(id: string, kind: ItemKind): Montage {
     saleId: "",
     itemId: id,
     kind,
-    title: PRODUCTS[kind].label,
+    title: kind === "diploma" ? "" : PRODUCTS[kind].label,
     photos: [],
     excluded: [],
     canvasFormat: "30x40",

@@ -10,11 +10,13 @@ export function canOpen(role: Role, pathname: string): boolean {
   if (role === "admin") return true;
   if (role === "vendedor") {
     return (
+      pathname === "/" ||
       pathname === "/vender" ||
       pathname.startsWith("/vendas") ||
       pathname.startsWith("/visitas") ||
-      pathname.startsWith("/montagens")
+      pathname.startsWith("/montagens") ||
+      pathname.startsWith("/equipe")
     );
   }
-  return pathname.startsWith("/montagens") || pathname.startsWith("/producao");
+  return pathname === "/" || pathname.startsWith("/montagens") || pathname.startsWith("/producao") || pathname.startsWith("/equipe");
 }

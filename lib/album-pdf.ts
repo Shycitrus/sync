@@ -58,7 +58,7 @@ export async function rotatePhoto(photo: Blob): Promise<Blob> {
     throw new Error("Não foi possível girar essa foto.");
   }
   context.translate(canvas.width / 2, canvas.height / 2);
-  context.rotate(Math.PI / 2);
+  context.rotate(-Math.PI / 2);
   context.drawImage(bitmap, -bitmap.width / 2, -bitmap.height / 2);
   bitmap.close();
   return await new Promise((resolve, reject) => {

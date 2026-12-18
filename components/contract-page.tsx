@@ -434,11 +434,6 @@ function ContractEditor({ state, sale }: { state: State; sale: Sale }) {
                     </Field>
                   </div>
                 ) : null}
-                {!graduate?.fileName && item.stage === "venda" ? (
-                  <p className="no-print mt-2 text-xs text-muted-foreground">
-                    A produção espera o arquivo do cadastro do aluno.
-                  </p>
-                ) : null}
               </div>
             );
           })}

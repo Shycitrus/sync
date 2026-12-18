@@ -109,12 +109,12 @@ export function MontageEditor({ itemId }: { itemId: string }) {
   if (kind === "diploma") {
     return (
       <div className="space-y-6">
-        {nameField}
         <DiplomaEditor
           montageId={montage.id}
           title={heading}
           description={detail}
-          onSaved={() => commit({ ...montage, published: true })}
+          personName={montage.title ?? ""}
+          onSaved={(person) => commit({ ...montage, title: person, published: true })}
         />
       </div>
     );
@@ -260,6 +260,8 @@ function EditorBody({
   const outsideLabel = "Fora do álbum";
   const [link, setLink] = useState("");
   const [picked, setPicked] = useState<string[]>([]);
+  const [anchor, setAnchor] = useState(-1);
+  const shifting = useRef(false);
 
   async function importDropbox() {
     const url = link.trim();
@@ -417,7 +419,7 @@ function EditorBody({
             <Button type="button" variant="outline" disabled={busy === "girar"} onClick={() => void rotatePicked()}>
               {busy === "girar" ? "Girando…" : "Girar selecionadas"}
             </Button>
-            <span className="text-xs text-muted-foreground">Marque as fotos e gire 90° para a direita.</span>
+            <span className="text-xs text-muted-foreground">Marque as fotos e gire no sentido anti-horário. Shift marca da primeira à última.</span>
           </div>
         ) : null}
         {montage.photos.length === 0 ? (
@@ -439,11 +441,29 @@ function EditorBody({
                   {excluded ? <p className="text-xs text-muted-foreground">{outsideLabel}</p> : null}
                   <div className="mt-2 flex flex-wrap gap-2">
                     {album ? (
-                      <label className="flex items-center gap-1.5 text-xs">
+                      <label
+                        className="flex items-center gap-1.5 text-xs"
+                        onMouseDown={(event) => {
+                          shifting.current = event.shiftKey;
+                          if (!event.shiftKey || anchor < 0) {
+                            setAnchor(index);
+                            return;
+                          }
+                          const start = Math.min(anchor, index);
+                          const end = Math.max(anchor, index);
+                          setPicked(montage.photos.slice(start, end + 1).map((item) => item.id));
+                        }}
+                      >
                         <input
                           type="checkbox"
                           checked={picked.includes(photo.id)}
                           onChange={(event) => {
+                            if (shifting.current && anchor >= 0) {
+                              const start = Math.min(anchor, index);
+                              const end = Math.max(anchor, index);
+                              setPicked(montage.photos.slice(start, end + 1).map((item) => item.id));
+                              return;
+                            }
                             setPicked((current) =>
                               event.target.checked ? [...current, photo.id] : current.filter((id) => id !== photo.id),
                             );

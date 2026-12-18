@@ -9,6 +9,7 @@ import {
   advanceItem,
   cancelSale,
   cancelVisit,
+  createProductionGroup,
   placeSale,
   registerAccount,
   returnItem,
@@ -19,6 +20,7 @@ import {
   setPrices,
   updateContract,
   updateMontage as writeMontage,
+  updateProfile,
 } from "@/lib/ops";
 import { createSeed } from "@/lib/seed";
 import type {
@@ -30,6 +32,7 @@ import type {
   Montage,
   MontageTemplate,
   PlaceSaleInput,
+  ProductionGroup,
   PriceBook,
   Result,
   Role,
@@ -310,6 +313,7 @@ function migrate(raw: unknown): State | null {
     accounts: Array.isArray(candidate.accounts) ? candidate.accounts.filter((account) => isAccount(account)) : [],
     prices: normalizeBook((candidate as { prices?: unknown }).prices),
     clauses: normalizeClauses((candidate as { clauses?: unknown }).clauses),
+    groups: normalizeGroups((candidate as { groups?: unknown }).groups),
   };
   return isState(next) ? next : null;
 }
@@ -318,11 +322,24 @@ let activeSession: SessionUser | null = null;
 let sessionKnown = false;
 let pullGen = 0;
 
+function normalizeGroups(value: unknown): ProductionGroup[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((entry) => {
+    if (!entry || typeof entry !== "object") return [];
+    const group = entry as ProductionGroup;
+    if (typeof group.id !== "string" || typeof group.name !== "string" || !/^\d{4}-\d{2}$/.test(group.month)) return [];
+    const itemIds = Array.isArray(group.itemIds) ? group.itemIds.filter((id) => typeof id === "string") : [];
+    if (itemIds.length === 0) return [];
+    return [{ id: group.id, name: group.name.slice(0, 40), month: group.month, itemIds, manual: group.manual === true }];
+  });
+}
+
 function attachStudio(state: State): State {
   return {
     ...state,
     prices: normalizeBook(state.prices),
     clauses: normalizeClauses(state.clauses),
+    groups: normalizeGroups(state.groups),
   };
 }
 
@@ -601,6 +618,10 @@ export function useStore() {
     cancelVisit: (visitId: string) =>
       run((state) => cancelVisit(state, { actorId: load().viewerId ?? "", visitId })),
     updateMontage: (montage: Montage) =>
-      run((state) => writeMontage(state, { actorId: load().viewerId ?? "", montage })),
+      run((state, today) => writeMontage(state, { actorId: load().viewerId ?? "", montage, today })),
+    updateProfile: (sellerId: string, phone: string, about: string) =>
+      run((state) => updateProfile(state, { actorId: load().viewerId ?? "", sellerId, phone, about })),
+    createGroup: (name: string, month: string, itemIds: string[]) =>
+      run((state) => createProductionGroup(state, { actorId: load().viewerId ?? "", name, month, itemIds })),
   };
 }

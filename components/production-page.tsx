@@ -21,7 +21,7 @@ import { albumPace, albumPaceClass, albumPaceLabel, isAlbum } from "@/lib/album"
 import { PRODUCT_ORDER, PRODUCTS, STAGES, STUDIO, isStage, osNumber } from "@/lib/catalog";
 import { buildProductionReport } from "@/lib/report-xlsx";
 import { todayStamp } from "@/lib/dates";
-import { downloadStudentFile } from "@/lib/files";
+import { downloadStudentFile, loadDiplomaFile } from "@/lib/files";
 import { formatDay, formatMonth } from "@/lib/format";
 import { findGraduate, findSeller } from "@/lib/lookup";
 import { useStore } from "@/lib/store";
@@ -58,7 +58,7 @@ export function ProductionPage() {
   const params = useSearchParams();
   const asked = params.get("etapa") ?? "";
   const initial: Stage = isStage(asked) && asked !== "venda" ? asked : "producao";
-  const { ready, state } = useStore();
+  const { ready, state, viewerId, createGroup } = useStore();
   const [stage, setStage] = useState<Stage>(initial);
   const [school, setSchool] = useState("todas");
   const [year, setYear] = useState("todos");
@@ -68,6 +68,10 @@ export function ProductionPage() {
   const [itemKind, setItemKind] = useState("todos");
   const [sort, setSort] = useState<SortKey>("novo");
   const [openId, setOpenId] = useState<string | null>(null);
+  const [looseId, setLooseId] = useState<string | null>(null);
+  const [groupName, setGroupName] = useState("");
+  const [groupMonth, setGroupMonth] = useState(() => todayStamp().slice(0, 7));
+  const [groupPick, setGroupPick] = useState<string[]>([]);
   if (!ready || !state) return <Pending />;
   const current = state;
 
@@ -123,7 +127,7 @@ export function ProductionPage() {
         const photos = montage?.photos.length ?? 0;
         return {
           name: (graduate?.name ?? "Formando").toLocaleUpperCase("pt-BR"),
-          files: photos > 0 ? photos : graduate?.fileName ? 1 : 0,
+          files: photos > 0 ? photos : card.item.fileName || graduate?.fileName ? 1 : 0,
         };
       })
       .sort((a, b) => a.name.localeCompare(b.name, "pt-BR"));
@@ -148,8 +152,24 @@ export function ProductionPage() {
     anchor.remove();
     URL.revokeObjectURL(url);
   }
+  const groupedIds = new Set((state.groups ?? []).flatMap((group) => group.itemIds));
+  const board = visible.filter(
+    (card) => stage !== "producao" || !isAlbum(card.item.kind) || !groupedIds.has(card.item.id),
+  );
+  const shownGroups =
+    stage === "producao"
+      ? (state.groups ?? [])
+          .map((group) => ({
+            group,
+            cards: visible.filter((card) => group.itemIds.includes(card.item.id)),
+          }))
+          .filter((entry) => entry.cards.length > 0)
+      : [];
+  const albumQueue = cards.filter((card) => card.item.stage === "producao" && isAlbum(card.item.kind));
+  const viewer = state.sellers.find((person) => person.id === viewerId) ?? null;
+  const canGroup = viewer?.role === "admin" || viewer?.role === "operador";
   const buckets = new Map<string, Card[]>();
-  for (const card of visible) {
+  for (const card of board) {
     const key = monthKey(card.sale.createdOn);
     const list = buckets.get(key) ?? [];
     list.push(card);
@@ -168,7 +188,7 @@ export function ProductionPage() {
       <PageHeader
         eyebrow="Fila"
         title="Produção"
-        description="Filtre por escola, contrato, formando, item, mês ou ano. A planilha segue o relatório de álbuns: empresa, unidade, data, quantidades e o nome de cada um."
+        description="Fila, grupos e planilha."
         actions={
           <Button type="button" variant="outline" onClick={() => void exportSheet()}>
             Gerar planilha
@@ -268,15 +288,107 @@ export function ProductionPage() {
         </li>
       </ul>
 
+      {stage === "producao" && canGroup ? (
+        <form
+          className="space-y-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10"
+          onSubmit={(event) => {
+            event.preventDefault();
+            const result = createGroup(groupName, groupMonth, groupPick);
+            if (!result.ok) toast.error(result.message);
+            else {
+              toast.success(result.message);
+              setGroupName("");
+              setGroupPick([]);
+            }
+          }}
+        >
+          <h2 className="text-sm font-medium">Novo grupo</h2>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <Field label="Nome">
+              <Input value={groupName} onChange={(event) => setGroupName(event.target.value)} className="h-10" placeholder="Adventista" />
+            </Field>
+            <Field label="Mês">
+              <Input type="month" value={groupMonth} onChange={(event) => setGroupMonth(event.target.value)} className="h-10" />
+            </Field>
+          </div>
+          {albumQueue.length === 0 ? (
+            <p className="text-sm text-muted-foreground">Nenhum álbum em produção.</p>
+          ) : (
+            <ul className="grid gap-2 sm:grid-cols-2">
+              {albumQueue.map((card) => {
+                const graduate = findGraduate(current, card.sale.graduateId);
+                return (
+                  <li key={card.item.id}>
+                    <label className="flex items-center gap-2 text-sm">
+                      <input
+                        type="checkbox"
+                        checked={groupPick.includes(card.item.id)}
+                        onChange={(event) =>
+                          setGroupPick((currentPick) =>
+                            event.target.checked
+                              ? [...currentPick, card.item.id]
+                              : currentPick.filter((id) => id !== card.item.id),
+                          )
+                        }
+                      />
+                      <span className="truncate">
+                        {graduate?.institution || "Sem escola"} · {graduate?.name ?? "Formando"}
+                      </span>
+                    </label>
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <Button type="submit" variant="outline">
+            Criar grupo
+          </Button>
+        </form>
+      ) : null}
+
+      {shownGroups.length > 0 ? (
+        <div className="space-y-4">
+          {shownGroups.map(({ group, cards: groupCards }) => (
+            <section key={group.id}>
+              <h2 className="text-sm font-medium">
+                {group.name} · {formatMonth(`${group.month}-01`)}
+              </h2>
+              <ul className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
+                {groupCards.map((card) => {
+                  const graduate = findGraduate(current, card.sale.graduateId);
+                  const pace = albumPace(card.sale.createdOn, today);
+                  return (
+                    <li key={card.item.id}>
+                      <button
+                        type="button"
+                        onClick={() => setOpenId(`${card.sale.id}:${card.item.id}`)}
+                        className={cn("h-full w-full rounded-lg p-3 text-left ring-1 hover:ring-2", albumPaceClass(pace))}
+                      >
+                        <span className="text-xs text-muted-foreground">{osNumber(card.sale.number, card.item.kind)}</span>
+                        <span className="mt-1 block font-medium">{PRODUCTS[card.item.kind].label}</span>
+                        <span className="block truncate text-sm">{graduate?.name ?? "Formando"}</span>
+                        <span className="block truncate text-xs text-muted-foreground">{graduate?.institution || "Sem escola"}</span>
+                        <span className="mt-2 block text-xs font-medium">{albumPaceLabel(pace)}</span>
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            </section>
+          ))}
+        </div>
+      ) : null}
+
       {loose.length > 0 ? (
         <section>
           <h2 className="text-sm font-medium">Publicados na montagem</h2>
           <ul className="mt-2 grid gap-2 sm:grid-cols-2 xl:grid-cols-3">
             {loose.map((montage) => (
               <li key={montage.id}>
-                <Link
-                  href={`/montagens/${montage.id}`}
-                  className="block h-full rounded-lg bg-card p-3 ring-1 ring-foreground/10 hover:ring-2"
+                <button
+                  type="button"
+                  onClick={() => setLooseId(montage.id)}
+                  className="block h-full w-full rounded-lg bg-card p-3 text-left ring-1 ring-foreground/10 hover:ring-2"
                 >
                   <span className="text-xs text-muted-foreground">Sem contrato</span>
                   <span className="mt-1 block font-medium">{PRODUCTS[montage.kind ?? "album"].label}</span>
@@ -286,14 +398,14 @@ export function ProductionPage() {
                       ? "Arquivo enviado · abrir montagem"
                       : `${montage.photos.length} foto${montage.photos.length === 1 ? "" : "s"} · abrir montagem`}
                   </span>
-                </Link>
+                </button>
               </li>
             ))}
           </ul>
         </section>
       ) : null}
 
-      {groups.length === 0 && loose.length === 0 ? (
+      {groups.length === 0 && loose.length === 0 && shownGroups.length === 0 ? (
         <p className="rounded-xl bg-card px-4 py-8 text-sm text-muted-foreground ring-1 ring-foreground/10">
           Nenhum item com esses filtros.
         </p>
@@ -328,7 +440,7 @@ export function ProductionPage() {
                           {card.sale.digital ? " · arquivo digital" : ""}
                         </span>
                         <span className="mt-1 block truncate text-xs">
-                          {graduate?.fileName || "Sem arquivo do cadastro"}
+                          {card.item.fileName || graduate?.fileName || formatDay(card.sale.createdOn)}
                         </span>
                         {pace ? (
                           <span className="mt-2 block text-xs font-medium">{albumPaceLabel(pace)}</span>
@@ -357,6 +469,9 @@ export function ProductionPage() {
           today={today}
           onClose={() => setOpenId(null)}
         />
+      ) : null}
+      {looseId ? (
+        <LooseSheet state={state} montageId={looseId} onClose={() => setLooseId(null)} />
       ) : null}
     </div>
   );
@@ -426,16 +541,11 @@ function ItemSheet({
           </SheetDescription>
         </SheetHeader>
         <div className="space-y-4 px-4 pb-6">
-          <p className="text-sm text-muted-foreground">{item.details || product.blurb}</p>
           <p className="text-sm">
-            Escola {graduate?.institution || "não informada"} · venda em {formatDay(sale.createdOn)}
-            {sale.digital ? " · arquivo digital" : ""}
+            {graduate?.institution || "Sem escola"} · venda {formatDay(sale.createdOn)} · entrou em {formatDay(item.updatedOn)}
           </p>
-          {pace ? (
-            <p className={cn("rounded-lg px-3 py-2 text-sm ring-1", albumPaceClass(pace))}>
-              {albumPaceLabel(pace)}. O prazo do álbum conta 3 meses a partir da venda.
-            </p>
-          ) : null}
+          <p className="text-sm">Enviado por {seller?.name ?? "—"}{item.fileName ? ` · ${item.fileName}` : ""}</p>
+          {pace ? <p className={cn("rounded-lg px-3 py-2 text-sm ring-1", albumPaceClass(pace))}>{albumPaceLabel(pace)}</p> : null}
           {item.returnNote && item.stage === "producao" ? (
             <p className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-950">
               Voltou da conferência: {item.returnNote}
@@ -460,6 +570,20 @@ function ItemSheet({
           >
             Baixar arquivo do aluno
           </Button>
+          {item.fileName ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                void downloadStudentFile(`item/${sale.id}-${item.kind}`, item.fileName ?? "").then((status) => {
+                  if (status === "saved") toast.success("Arquivo baixado.");
+                  else toast.error("O arquivo deste item não está neste navegador.");
+                });
+              }}
+            >
+              Baixar arquivo do item
+            </Button>
+          ) : null}
           <Field label="Link do Dropbox" hint="Opcional. Entra no ZIP junto com o contrato.">
             <Input
               value={link}
@@ -535,6 +659,59 @@ function ItemSheet({
               }}
             />
           </div>
+        </div>
+      </SheetContent>
+    </Sheet>
+  );
+}
+
+function LooseSheet({ state, montageId, onClose }: { state: State; montageId: string; onClose: () => void }) {
+  const montage = state.montages.find((entry) => entry.id === montageId);
+  if (!montage) return null;
+  const author = findSeller(state, montage.authorId ?? "");
+  const kind = montage.kind ?? "album";
+  return (
+    <Sheet open onOpenChange={(open) => !open && onClose()}>
+      <SheetContent className="w-full overflow-y-auto sm:max-w-md">
+        <SheetHeader>
+          <SheetTitle>
+            {PRODUCTS[kind].label} · {montage.title || "Montagem"}
+          </SheetTitle>
+          <SheetDescription>
+            {author?.name ?? "Sem registro de quem enviou"}
+            {montage.publishedOn ? ` · ${formatDay(montage.publishedOn)}` : ""}
+          </SheetDescription>
+        </SheetHeader>
+        <div className="flex flex-col gap-2 px-4 pb-6">
+          <p className="text-sm text-muted-foreground">
+            {kind === "diploma" ? "Arquivo do diploma." : `${montage.photos.length} fotos.`}
+          </p>
+          {kind === "diploma" ? (
+            <Button
+              type="button"
+              variant="outline"
+              onClick={() => {
+                void loadDiplomaFile(montage.id).then((file) => {
+                  if (!file) {
+                    toast.error("O arquivo não está neste navegador.");
+                    return;
+                  }
+                  const url = URL.createObjectURL(file.blob);
+                  const anchor = document.createElement("a");
+                  anchor.href = url;
+                  anchor.download = file.name || "diploma";
+                  document.body.append(anchor);
+                  anchor.click();
+                  anchor.remove();
+                });
+              }}
+            >
+              Baixar diploma
+            </Button>
+          ) : null}
+          <Link href={`/montagens/${montage.id}`} className={buttonVariants({ variant: "outline" })}>
+            Abrir montagem
+          </Link>
         </div>
       </SheetContent>
     </Sheet>

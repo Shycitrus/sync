@@ -63,7 +63,7 @@ export function AuthScreen() {
           <div className="flex items-center gap-3">
             {/* The Luckie mark is the studio emblem shipped with the app. */}
             {/* eslint-disable-next-line @next/next/no-img-element */}
-            <img src="/luckie.png" alt="" className="h-14 w-auto rounded-md bg-[#221f1f]" />
+            <img src="/luckie.png" alt="" className="h-14 w-auto" />
             <span>
               <span className="block font-[family-name:var(--font-script)] text-4xl leading-none">Sync</span>
               <span className="mt-1 block text-sm text-muted-foreground">da venda ao envio</span>
@@ -73,11 +73,7 @@ export function AuthScreen() {
             {mode === "entrar" ? "Entrar" : mode === "cadastrar" ? "Criar conta" : "Redefinir senha"}
           </h1>
           <p className="mt-2 max-w-xl text-sm text-muted-foreground">
-            {mode === "entrar"
-              ? "Admin vê a operação inteira. Vendedor registra venda, contrato e as próprias visitas. Operador monta e acompanha a produção."
-              : mode === "cadastrar"
-                ? "Na entrada, a conta nova é de vendedor ou operador. Outra conta de admin nasce em Vendedores, com um admin já entrado."
-                : "Informe o e-mail, a senha atual e a senha nova."}
+            {mode === "entrar" ? "Use o e-mail da conta." : mode === "cadastrar" ? "Vendedor ou operador." : "E-mail, senha atual e senha nova."}
           </p>
           <form
             className="mt-6 grid gap-3"

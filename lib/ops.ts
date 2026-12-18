@@ -1,4 +1,6 @@
 import { PRODUCTS, nextStage, osNumber } from "@/lib/catalog";
+import { isAlbum } from "@/lib/album";
+import { assignAlbums, groupKey } from "@/lib/groups";
 import { findGraduate, findSale, findSeller } from "@/lib/lookup";
 import { saleLocked } from "@/lib/totals";
 import { emailLooksValid, normalizeEmail } from "@/lib/accounts";
@@ -138,11 +140,7 @@ export function placeSale(
   if (input.fileName.trim() && !incoming) {
     return fail(state, "O nome do arquivo não está válido.");
   }
-  const fileName = incoming || graduate.fileName;
-  if (!fileName) {
-    return fail(state, "Envie um arquivo para concluir o cadastro. Um arquivo basta.");
-  }
-  graduate = { ...graduate, fileName };
+  graduate = { ...graduate, fileName: incoming || graduate.fileName || "" };
 
   const deadline = cleanDate(input.deadline);
   if (!deadline) return fail(state, "Informe o prazo combinado.");
@@ -177,7 +175,7 @@ export function placeSale(
     const link = cleanDropbox(raw.dropboxUrl);
     if (!link.ok) return fail(state, `${PRODUCTS[kind].label}: ${link.message}`);
     const named = raw.fileName.trim() ? cleanFileName(raw.fileName) : "";
-    if (raw.fileName.trim() && !named) return fail(state, `${PRODUCTS[kind].label}: o nome do arquivo não está válido.`);
+    if (!named) return fail(state, `Envie o arquivo de ${PRODUCTS[kind].label}.`);
     items.push({
       id: "",
       kind,
@@ -229,13 +227,15 @@ export function placeSale(
     ? [graduate, ...saleIdTaken.state.graduates]
     : saleIdTaken.state.graduates.map((item) => (item.id === graduate.id ? graduate : item));
 
+  const drafted: State = {
+    ...saleIdTaken.state,
+    sellers,
+    graduates,
+    sales: [sale, ...saleIdTaken.state.sales],
+    groups: saleIdTaken.state.groups ?? [],
+  };
   return {
-    state: {
-      ...saleIdTaken.state,
-      sellers,
-      graduates,
-      sales: [sale, ...saleIdTaken.state.sales],
-    },
+    state: assignAlbums(drafted, sale),
     result: {
       ok: true,
       message: `Contrato ${number} gerado para ${graduate.name}. O arquivo foi para a produção.`,
@@ -353,9 +353,6 @@ export function advanceItem(
   const label = PRODUCTS[item.kind].label;
   const next = nextStage(item.stage);
   if (!next) return fail(state, `${label} já foi entregue.`);
-  if (next === "producao" && !graduate?.fileName) {
-    return fail(state, "Envie o arquivo do aluno no cadastro antes de seguir para a produção.");
-  }
   const code = cleanTracking(tracking || item.tracking);
   if (code === null) return fail(state, "O rastreio usa letras e números, sem espaço.");
   const updated = mapItem(sale, itemId, (current) => ({
@@ -436,9 +433,8 @@ export function scheduleVisit(
   if (!actor || (actor.role !== "admin" && actor.role !== "vendedor")) {
     return fail(state, "Entre com o login de vendedor ou admin para marcar a visita.");
   }
-  const chosen = actor.role === "vendedor" ? actor : findSeller(state, input.sellerId);
-  const seller = chosen ?? (actor.role === "admin" ? actor : null);
-  if (!seller || (seller.role !== "vendedor" && seller.role !== "admin")) {
+  const seller = actor.role === "vendedor" ? actor : findSeller(state, input.sellerId);
+  if (!seller || seller.role !== "vendedor") {
     return fail(state, "Escolha o vendedor que vai na casa.");
   }
   const name = cleanText(input.name, 80);
@@ -658,7 +654,10 @@ function assemblyKind(kind: string | undefined): kind is ItemKind {
   return kind === "album" || kind === "album_estojo" || kind === "revista" || kind === "diploma" || kind === "foto_tela";
 }
 
-export function updateMontage(state: State, input: { actorId: string; montage: Montage }): Outcome<{ id: string }> {
+export function updateMontage(
+  state: State,
+  input: { actorId: string; montage: Montage; today: string },
+): Outcome<{ id: string }> {
   const actor = findSeller(state, input.actorId);
   if (!actor) return fail(state, "Entre com um login para montar.");
   const sale = input.montage.saleId ? findSale(state, input.montage.saleId) : null;
@@ -678,6 +677,8 @@ export function updateMontage(state: State, input: { actorId: string; montage: M
     kind = input.montage.kind;
     itemId = input.montage.id || input.montage.itemId;
   }
+  const previous = state.montages.find((entry) => entry.id === itemId);
+  const publishing = input.montage.published === true;
   const photos = input.montage.photos
     .filter((photo) => photo.id && photo.name)
     .map((photo) => ({ id: photo.id, name: photo.name.slice(0, 120) }));
@@ -687,7 +688,6 @@ export function updateMontage(state: State, input: { actorId: string; montage: M
     saleId,
     itemId,
     kind,
-    title: clip(input.montage.title ?? "", 80),
     photos,
     excluded: input.montage.excluded.filter((id) => ids.has(id)),
     canvasFormat: input.montage.canvasFormat === "40x30" ? "40x30" : "30x40",
@@ -700,7 +700,10 @@ export function updateMontage(state: State, input: { actorId: string; montage: M
     templates: cleanTemplates(input.montage.templates),
     albumFormat: input.montage.albumFormat === "355x265" ? "355x265" : "305x235",
     albumFit: input.montage.albumFit === "recortar" ? "recortar" : "achatar",
-    published: input.montage.published === true,
+    published: publishing,
+    authorId: previous?.authorId || (publishing ? input.actorId : undefined),
+    publishedOn: previous?.publishedOn || (publishing ? input.today : undefined),
+    title: clip(input.montage.title ?? previous?.title ?? "", 80),
   };
   const exists = state.montages.some((entry) => entry.id === montage.id);
   let next: State = {
@@ -737,5 +740,64 @@ export function cancelVisit(state: State, input: { actorId: string; visitId: str
   return {
     state: { ...state, visits: state.visits.filter((item) => item.id !== visit.id) },
     result: { ok: true, message: "Visita desmarcada.", data: { id: visit.id } },
+  };
+}
+
+export function updateProfile(
+  state: State,
+  input: { actorId: string; sellerId: string; phone: string; about: string },
+): Outcome<{ id: string }> {
+  const actor = findSeller(state, input.actorId);
+  if (!actor) return fail(state, "Entre para editar o perfil.");
+  if (actor.role !== "admin" && actor.id !== input.sellerId) {
+    return fail(state, "Esse perfil é de outra pessoa.");
+  }
+  const seller = findSeller(state, input.sellerId);
+  if (!seller) return fail(state, "Perfil não encontrado.");
+  const phone = cleanText(input.phone, 40);
+  const about = cleanText(input.about, 280);
+  return {
+    state: {
+      ...state,
+      sellers: state.sellers.map((person) => (person.id === seller.id ? { ...person, phone, about } : person)),
+    },
+    result: { ok: true, message: "Perfil atualizado.", data: { id: seller.id } },
+  };
+}
+
+export function createProductionGroup(
+  state: State,
+  input: { actorId: string; name: string; month: string; itemIds: string[] },
+): Outcome<{ id: string }> {
+  const actor = findSeller(state, input.actorId);
+  if (!actor || (actor.role !== "admin" && actor.role !== "operador")) {
+    return fail(state, "Só admin e operador criam grupo.");
+  }
+  const name = cleanText(input.name, 40);
+  if (name.length < 2) return fail(state, "Dê um nome ao grupo.");
+  const month = /^\d{4}-\d{2}$/.test(input.month) ? input.month : "";
+  if (!month) return fail(state, "Escolha o mês do grupo.");
+  const albums = new Set(
+    state.sales.flatMap((sale) => sale.items.filter((item) => isAlbum(item.kind)).map((item) => item.id)),
+  );
+  const itemIds = [...new Set(input.itemIds.filter((id) => albums.has(id)))];
+  if (itemIds.length === 0) return fail(state, "Marque ao menos um álbum.");
+  const key = groupKey(name);
+  const existing = (state.groups ?? []).find((group) => group.month === month && groupKey(group.name) === key);
+  const taken = existing ? null : takeId(state, "g");
+  const id = existing?.id ?? taken?.id ?? "";
+  const base = taken?.state ?? state;
+  const without = (base.groups ?? []).map((group) => ({
+    ...group,
+    itemIds: group.itemIds.filter((itemId) => !itemIds.includes(itemId) || group.id === id),
+  }));
+  const groups = existing
+    ? without.map((group) =>
+        group.id === existing.id ? { ...group, name, itemIds: [...new Set([...group.itemIds, ...itemIds])] } : group,
+      )
+    : [{ id, name, month, itemIds, manual: true }, ...without];
+  return {
+    state: { ...base, groups: groups.filter((group) => group.itemIds.length > 0) },
+    result: { ok: true, message: `Grupo ${name} atualizado.`, data: { id } },
   };
 }

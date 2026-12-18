@@ -63,6 +63,27 @@ export async function loadStudentFile(id: string): Promise<RecordedFile | null> 
   }
 }
 
+export async function saveProfilePhoto(sellerId: string, file: Blob): Promise<void> {
+  const copy = new Blob([await file.arrayBuffer()], { type: file.type || "image/jpeg" });
+  const db = await openDb();
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const tx = db.transaction(STORE, "readwrite");
+      const recorded: RecordedFile = { name: "perfil", type: copy.type, blob: copy };
+      tx.objectStore(STORE).put(recorded, `profile/${sellerId}`);
+      tx.oncomplete = () => resolve();
+      tx.onerror = () => reject(tx.error);
+    });
+  } finally {
+    db.close();
+  }
+}
+
+export async function loadProfilePhoto(sellerId: string): Promise<Blob | null> {
+  const recorded = await loadStudentFile(`profile/${sellerId}`);
+  return recorded?.blob ?? null;
+}
+
 export async function downloadStudentFile(id: string, fallbackName: string): Promise<"saved" | "example" | "missing"> {
   const recorded = await loadStudentFile(id);
   if (!recorded) return fallbackName ? "example" : "missing";
@@ -73,7 +94,6 @@ export async function downloadStudentFile(id: string, fallbackName: string): Pro
   document.body.append(anchor);
   anchor.click();
   anchor.remove();
-  URL.revokeObjectURL(url);
   return "saved";
 }
 

@@ -51,7 +51,7 @@ type NavItem = {
 };
 
 const NAV: NavItem[] = [
-  { href: "/", label: "Início", icon: LayoutDashboardIcon },
+      { href: "/", label: "Painel", icon: LayoutDashboardIcon },
   { href: "/vender", label: "Vender", icon: PenLineIcon },
   { href: "/vendas", label: "Contratos", icon: FileTextIcon, badge: "venda" },
   { href: "/producao", label: "Produção", icon: WorkflowIcon, badge: "fila" },
@@ -62,6 +62,7 @@ function navFor(role: Role): NavItem[] {
   if (role === "admin") {
     return [
       ...NAV,
+      { href: "/equipe", label: "Equipe", icon: UserRoundIcon },
       { href: "/visitas", label: "Visitas", icon: CalendarIcon, badge: "visitas" },
       { href: "/vendedores", label: "Vendedores", icon: UserRoundIcon },
       { href: "/precificacao", label: "Precificação", icon: TagsIcon },
@@ -72,13 +73,17 @@ function navFor(role: Role): NavItem[] {
     return [
       { href: "/vender", label: "Vender", icon: PenLineIcon },
       { href: "/vendas", label: "Contratos", icon: FileTextIcon, badge: "venda" },
+      { href: "/", label: "Painel", icon: LayoutDashboardIcon },
       { href: "/montagens", label: "Montagens", icon: LayersIcon },
+      { href: "/equipe", label: "Equipe", icon: UserRoundIcon },
       { href: "/visitas", label: "Visitas", icon: CalendarIcon, badge: "visitas" },
     ];
   }
   return [
+    { href: "/", label: "Painel", icon: LayoutDashboardIcon },
     { href: "/montagens", label: "Montagens", icon: LayersIcon },
     { href: "/producao", label: "Produção", icon: WorkflowIcon, badge: "fila" },
+    { href: "/equipe", label: "Equipe", icon: UserRoundIcon },
   ];
 }
 
@@ -86,7 +91,7 @@ function Mark() {
   return (
     // The studio mark stays on the black plate.
     // eslint-disable-next-line @next/next/no-img-element
-    <img src="/luckie.png" alt="" className="h-11 w-auto rounded-md bg-[#221f1f]" />
+    <img src="/luckie.png" alt="" className="h-11 w-auto" />
   );
 }
 
@@ -132,9 +137,7 @@ function SideNav({
           );
         })}
       </ul>
-      <p className="mt-6 px-2 text-xs leading-relaxed text-sidebar-foreground/50">
-        Venda, produção, conferência e envio. O contrato vai junto com o arquivo.
-      </p>
+      <p className="mt-6 px-2 text-xs leading-relaxed text-sidebar-foreground/50">Sync</p>
     </nav>
   );
 }

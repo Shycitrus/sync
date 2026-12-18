@@ -30,11 +30,7 @@ export function VisitsPage() {
       <PageHeader
         eyebrow={own ? "Minha agenda" : "Admin"}
         title="Visitas"
-        description={
-          own
-            ? "As visitas deste login ficam só aqui. Outro vendedor não vê esta agenda."
-            : "A agenda inteira fica com o admin. Cada vendedor vê apenas as visitas do próprio login."
-        }
+        description={own ? "Sua agenda." : "Escolha o vendedor e o dia."}
       />
       <ScheduleForm key={`${viewer.id}:${preset || "nova"}`} preset={own ? viewer.id : preset} lockedSeller={own} />
       <section className="space-y-3">
@@ -77,10 +73,9 @@ function ScheduleForm({ preset, lockedSeller }: { preset: string; lockedSeller: 
         toast.success(result.message);
       }}
     >
-      {!lockedSeller && sellers.length === 0 ? (
-        <p className="text-sm text-muted-foreground sm:col-span-2">Sem vendedor cadastrado, a visita fica no seu login de admin.</p>
-      ) : null}
-      {lockedSeller || sellers.length === 0 ? null : (
+      {lockedSeller ? null : sellers.length === 0 ? (
+        <p className="text-sm text-muted-foreground sm:col-span-2">Cadastre um vendedor antes de marcar a visita.</p>
+      ) : (
         <Field label="Vendedor">
           <Choice
             value={sellerId}
@@ -106,7 +101,7 @@ function ScheduleForm({ preset, lockedSeller }: { preset: string; lockedSeller: 
         </p>
       ) : null}
       <div>
-        <Button type="submit" className="h-10 px-3">
+        <Button type="submit" className="h-10 px-3" disabled={!lockedSeller && sellers.length === 0}>
           Agendar visita
         </Button>
       </div>
