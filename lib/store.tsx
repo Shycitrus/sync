@@ -428,6 +428,7 @@ function commit(next: Snapshot) {
         notice: "Não há espaço neste navegador para guardar a operação.",
       };
     }
+    scheduleSave(ready.state);
   }
   emit();
 }
@@ -448,6 +449,58 @@ async function postJson(path: string, body: object): Promise<
   } catch {
     return { ok: false, message: "Não foi possível falar com o Sync." };
   }
+}
+
+let saveTimer = 0;
+let applyingServer = false;
+let operationReady = false;
+
+async function saveOperation(state: State) {
+  if (!activeSession || applyingServer) return;
+  try {
+    const response = await fetch("/api/operation", {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ state }),
+    });
+    if (!response.ok) {
+      commit({ ...load(), notice: "Não foi possível guardar a operação no servidor." });
+    }
+  } catch {
+    commit({ ...load(), notice: "Não foi possível guardar a operação no servidor." });
+  }
+}
+
+function scheduleSave(state: State) {
+  if (!activeSession || applyingServer || !operationReady) return;
+  window.clearTimeout(saveTimer);
+  saveTimer = window.setTimeout(() => {
+    void saveOperation(state);
+  }, 250);
+}
+
+async function pullOperation() {
+  if (!activeSession) return;
+  operationReady = false;
+  try {
+    const response = await fetch("/api/operation");
+    if (!response.ok) return;
+    const data = (await response.json()) as { empty?: boolean; state?: State | null };
+    const local = load().state;
+    if (data.empty && local && (local.sales.length > 0 || local.graduates.length > 0 || local.visits.length > 0)) {
+      await saveOperation(local);
+      return;
+    }
+    if (data.state && isState(withVisits(withMontages(data.state)))) {
+      applyingServer = true;
+      const prepared = attachStudio(ensureTeam(withVisits(withMontages(data.state))) as State);
+      commit({ ...load(), state: prepared, sessionKnown: true });
+      applyingServer = false;
+    }
+  } catch {
+    applyingServer = false;
+  }
+  operationReady = true;
 }
 
 async function pullSession() {
@@ -475,6 +528,7 @@ async function pullSession() {
   activeSession = next;
   sessionKnown = true;
   commit({ ...load(), sessionKnown: true });
+  if (next) await pullOperation();
 }
 
 function run<T extends object>(
@@ -513,33 +567,21 @@ export function useStore() {
     dismissNotice,
     setFocus: (focus: Focus) => commit({ ...load(), focus }),
     reset: () => {
-      const snapshot = load();
-      const fresh = createSeed(todayStamp());
-      const state = snapshot.state
-        ? {
-            ...fresh,
-            sellers: snapshot.state.sellers,
-            accounts: snapshot.state.accounts,
-            prices: snapshot.state.prices,
-            clauses: snapshot.state.clauses,
-            seq: snapshot.state.seq,
-          }
-        : fresh;
-      commit({
-        ready: true,
-        state,
-        notice: null,
-        focus: null,
-        viewerId: activeSession?.sellerId ?? null,
-        sessionKnown,
-      });
+      try {
+        localStorage.removeItem(KEY);
+      } catch {
+        // The server copy stays even if this browser cannot clear its cache.
+      }
+      loaded = false;
+      void pullOperation();
     },
     logout: async () => {
       await fetch("/api/auth/logout", { method: "POST" }).catch(() => undefined);
-      activeSession = null;
-      sessionKnown = true;
-      pullGen += 1;
-      commit({ ...load(), sessionKnown: true });
+  activeSession = null;
+  sessionKnown = true;
+  operationReady = false;
+  pullGen += 1;
+  commit({ ...load(), sessionKnown: true });
     },
     login: async (email: string, password: string) => {
       const result = await postJson("/api/auth/login", { email, password });

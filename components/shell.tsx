@@ -351,7 +351,7 @@ export function Shell({ children }: { children: ReactNode }) {
           <DialogHeader>
             <DialogTitle>Limpar a operação deste navegador?</DialogTitle>
             <DialogDescription>
-              Vendas, contratos e visitas criados aqui somem. As contas continuam, e a operação volta vazia.
+              A cópia deste navegador é apagada e a operação volta do servidor. As vendas continuam lá.
             </DialogDescription>
           </DialogHeader>
           <DialogFooter>
@@ -363,7 +363,7 @@ export function Shell({ children }: { children: ReactNode }) {
               onClick={() => {
                 reset();
                 setConfirmReset(false);
-                toast.success("Operação limpa.");
+                toast.success("Cópia deste navegador limpa.");
               }}
             >
               <RotateCcwIcon />

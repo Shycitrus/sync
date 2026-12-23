@@ -19,6 +19,34 @@ export async function sql<T = Record<string, unknown>>(text: string, params: unk
   return (await (await cache.dbLocal).query<T>(text, params)).rows;
 }
 
+export async function transaction<T>(work: (query: typeof sql) => Promise<T>): Promise<T> {
+  if (databaseUrl !== "") {
+    cache.dbPool ??= new pg.Pool({ connectionString: databaseUrl, max: 5 });
+    const client = await cache.dbPool.connect();
+    const query = (async <R>(text: string, params: unknown[] = []) => (await client.query(text, params)).rows as R[]) as typeof sql;
+    try {
+      await client.query("begin");
+      const result = await work(query);
+      await client.query("commit");
+      return result;
+    } catch (error) {
+      await client.query("rollback");
+      throw error;
+    } finally {
+      client.release();
+    }
+  }
+  cache.dbLocal ??= startLocal().catch((error: unknown) => {
+    cache.dbLocal = undefined;
+    throw error;
+  });
+  const db = await cache.dbLocal;
+  return db.transaction(async (tx) => {
+    const query = (async <R>(text: string, params: unknown[] = []) => (await tx.query<R>(text, params)).rows) as typeof sql;
+    return work(query);
+  });
+}
+
 async function startLocal(): Promise<PGlite> {
   const db = new PGlite(process.env.NODE_ENV === "production" ? undefined : ".pglite");
   try {

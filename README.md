@@ -2,7 +2,7 @@
 
 Da venda ao envio. O vendedor registra álbum, diploma, foto-tela, revista e álbum com estojo na casa do formando. A venda gera o contrato, que também é a ordem de serviço. O arquivo do cadastro segue para a produção.
 
-Os contratos ficam neste navegador. A senha fica no servidor, e a sessão não é um identificador solto na página. Não há cobrança real. O link colado do Dropbox continua valendo. Com a conta conectada, o site lista a pasta, puxa as fotos e cria o link. A chave e o segredo do app ficam em DROPBOX_APP_KEY e DROPBOX_APP_SECRET. A URL de retorno é https://sync-shycitrus.vercel.app/api/dropbox/callback.
+Os contratos, os formandos e a produção ficam no servidor, no mesmo banco do login. A senha fica no servidor, e a sessão não é um identificador solto na página. Os arquivos grandes continuam no navegador em que foram enviados. Não há cobrança real. O link colado do Dropbox continua valendo. Com a conta conectada, o site lista a pasta, puxa as fotos e cria o link. A chave e o segredo do app ficam em DROPBOX_APP_KEY e DROPBOX_APP_SECRET. A URL de retorno é https://sync-shycitrus.vercel.app/api/dropbox/callback.
 
 ## O fluxo
 
@@ -12,7 +12,7 @@ Os contratos ficam neste navegador. A senha fica no servidor, e a sessão não �
 4. **Produção.** A fila separa por mês. O que foi publicado na montagem sem contrato entra no mês do envio. Admin e operador marcam tags e filtram a fila por elas. A planilha sai no modelo do relatório: empresa, unidade, data, quantidade de álbuns, quantidade de fotos e o nome de cada álbum. O cartão do álbum fica vermelho depois de 3 meses da venda.
 5. **Montagem.** A aba é livre: revista, álbum, diploma e foto-tela abrem sem contrato e sem filtro de vendedor. A revista gera um booklet saddle stitch em 24×30 cm, com escala ou recorte. O álbum mostra as fotos importadas ou vindas de um link do Dropbox, permite excluir a selecionada e gera o PDF em 30,5×23,5 cm ou 35,5×26,5 cm. O diploma é o arquivo que se envia, com o nome de quem recebe.
 
-Para recomeçar a operação, use **Limpar este navegador** no rodapé do menu. As contas, os preços e as cláusulas permanecem. A cor do site também fica só neste navegador, no mesmo rodapé e na tela de entrada.
+**Limpar este navegador** apaga só a cópia local e busca de novo a operação no servidor. A cor do site fica só neste navegador, no mesmo rodapé e na tela de entrada.
 
 ## Rodar localmente
 
