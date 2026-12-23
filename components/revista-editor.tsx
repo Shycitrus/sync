@@ -4,6 +4,8 @@ import { useEffect, useState } from "react";
 import Link from "next/link";
 import { toast } from "sonner";
 import { PageHeader } from "@/components/bits";
+import { DropboxPick } from "@/components/dropbox-pick";
+import { imagesFromStudentFile } from "@/lib/photo-sources";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { buildPhotoBooklet } from "@/lib/booklet";
 import { deleteMontagePhoto, loadMontagePhoto, saveMontagePhoto } from "@/lib/files";
@@ -136,6 +138,15 @@ export function RevistaEditor({
               }}
             />
           </label>
+          <DropboxPick
+            mode="photos"
+            disabled={busy}
+            onPhotos={(file) => {
+              void imagesFromStudentFile({ name: file.name, blob: file }).then((images) =>
+                addPhotos(images.map((image) => new File([image.blob], image.name, { type: image.blob.type || "image/jpeg" }))),
+              );
+            }}
+          />
           <Button type="button" variant={fit === "escala" ? "default" : "outline"} onClick={() => commit({ ...montage, canvasFit: "escala" })}>
             Escala
           </Button>

@@ -193,6 +193,12 @@ export function Shell({ children }: { children: ReactNode }) {
       router.replace(homeFor(viewer.role));
     }
   }, [pathname, router, viewer]);
+  useEffect(() => {
+    const flag = new URLSearchParams(window.location.search).get("dropbox");
+    if (flag === "ligado") toast.success("Dropbox conectado.");
+    if (flag === "erro") toast.error("Não foi possível conectar o Dropbox.");
+    if (flag === "indisponivel") toast.error("A conexão com o Dropbox ainda não está configurada.");
+  }, [pathname]);
   const badges = useMemo(() => {
     const today = todayStamp();
     const sales = state?.sales.filter((sale) => viewer?.role !== "vendedor" || sale.sellerId === viewer.id) ?? [];

@@ -2,7 +2,7 @@
 
 Da venda ao envio. O vendedor registra álbum, diploma, foto-tela, revista e álbum com estojo na casa do formando. A venda gera o contrato, que também é a ordem de serviço. O arquivo do cadastro segue para a produção.
 
-Os contratos ficam neste navegador. A senha fica no servidor, e a sessão não é um identificador solto na página. Não há cobrança real, nem acesso à conta do Dropbox: o ZIP só baixa um link compartilhado com qualquer pessoa.
+Os contratos ficam neste navegador. A senha fica no servidor, e a sessão não é um identificador solto na página. Não há cobrança real. O link colado do Dropbox continua valendo. Com a conta conectada, o site lista a pasta, puxa as fotos e cria o link. A chave e o segredo do app ficam em DROPBOX_APP_KEY e DROPBOX_APP_SECRET. A URL de retorno é https://sync-shycitrus.vercel.app/api/dropbox/callback.
 
 ## O fluxo
 

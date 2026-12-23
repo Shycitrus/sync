@@ -7,6 +7,7 @@ import { PrinterIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { DownloadZipButton } from "@/components/download-zip";
+import { DropboxPick } from "@/components/dropbox-pick";
 import { Field, Money, Pending, StagePill } from "@/components/bits";
 import { SignaturePad } from "@/components/signature-pad";
 import { Button } from "@/components/ui/button";
@@ -366,6 +367,7 @@ function ContractEditor({ state, sale }: { state: State; sale: Sale }) {
                         placeholder="https://www.dropbox.com/..."
                         className="contract-field h-10 bg-white"
                       />
+                      {linkLocked ? null : <DropboxPick mode="link" onLink={(url) => setItem(item.id, { dropboxUrl: url })} />}
                     </Field>
                   </div>
                   {item.stage === "conferencia" || item.stage === "envio" || item.stage === "entregue" ? (

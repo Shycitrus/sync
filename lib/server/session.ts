@@ -19,6 +19,10 @@ function isRole(value: unknown): value is Role {
   return value === "admin" || value === "vendedor" || value === "operador";
 }
 
+export async function sessionSecret(): Promise<string> {
+  return sessionKey();
+}
+
 async function sessionKey(): Promise<string> {
   const existing = await sql<{ secret: string }>("select secret from app_secret where id = $1", ["session"]);
   if (existing[0]?.secret) return existing[0].secret;

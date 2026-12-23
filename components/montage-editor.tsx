@@ -13,6 +13,7 @@ import { deleteMontagePhoto, loadMontagePhoto, loadStudentFile, saveMontagePhoto
 import { printPixels, renderFotoTela } from "@/lib/fototela";
 import { findGraduate } from "@/lib/lookup";
 import { imagesFromStudentFile } from "@/lib/photo-sources";
+import { DropboxPick } from "@/components/dropbox-pick";
 import { DiplomaEditor } from "@/components/diploma-editor";
 import { RevistaEditor } from "@/components/revista-editor";
 import { useStore } from "@/lib/store";
@@ -413,6 +414,15 @@ function EditorBody({
               {busy === "drop" ? "Lendo link…" : "Trazer fotos"}
             </Button>
           </div>
+        ) : null}
+        {album ? (
+          <DropboxPick
+            mode="photos"
+            disabled={busy === "drop"}
+            onPhotos={(file) => {
+              void addFiles([file]);
+            }}
+          />
         ) : null}
         {album && montage.photos.length > 0 ? (
           <div className="flex flex-wrap items-center gap-2">

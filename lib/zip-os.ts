@@ -3,6 +3,7 @@ import { PRODUCTS, osNumber } from "@/lib/catalog";
 import { contractHtml } from "@/lib/contract-html";
 import { LinkError } from "@/lib/dropbox";
 import { fetchDropboxFile } from "@/lib/dropbox-fetch";
+import { downloadDropboxLink } from "@/lib/server/dropbox-api";
 import type { ZipRequest } from "@/lib/zip-request";
 
 const TOTAL_CAP = 80 * 1024 * 1024;
@@ -44,7 +45,7 @@ export async function buildOrderZip(file: ZipRequest): Promise<Uint8Array> {
       continue;
     }
     try {
-      const downloaded = await fetchDropboxFile(item.dropboxUrl);
+      const downloaded = (await downloadDropboxLink(item.dropboxUrl)) ?? (await fetchDropboxFile(item.dropboxUrl));
       total += downloaded.bytes.byteLength;
       if (total > TOTAL_CAP) {
         throw new LinkError("Os arquivos do Dropbox passam de 80 MB somados.");

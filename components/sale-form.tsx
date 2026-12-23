@@ -7,6 +7,7 @@ import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { Field, Money, PageHeader, Pending } from "@/components/bits";
 import { GraduateFields, emptyGraduate } from "@/components/graduate-fields";
+import { DropboxPick } from "@/components/dropbox-pick";
 import { StudentFileField } from "@/components/student-file";
 import { Button } from "@/components/ui/button";
 import { Checkbox } from "@/components/ui/checkbox";
@@ -344,13 +345,14 @@ function SaleEditor({
                       </Field>
                     </div>
                     <div className="sm:col-span-2">
-                      <Field label="Link do Dropbox" hint="Opcional. Cole o link público da pasta ou do arquivo.">
+                      <Field label="Link do Dropbox" hint="Opcional. Escolha a pasta ou cole o link.">
                         <Input
                           value={draft.dropbox}
                           onChange={(event) => updateItem(kind, { dropbox: event.target.value })}
                           className="h-10"
                           placeholder="https://www.dropbox.com/..."
                         />
+                        <DropboxPick mode="link" onLink={(url) => updateItem(kind, { dropbox: url })} />
                       </Field>
                     </div>
                   </div>
