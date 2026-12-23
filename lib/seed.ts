@@ -20,5 +20,9 @@ export function createSeed(today: string): State {
     albums: [],
     stockBatches: [],
     stockMovements: [],
+    installments: [],
+    ledgerEntries: [],
+    settlements: [],
+    settlementLines: [],
   };
 }

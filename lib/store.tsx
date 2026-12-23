@@ -347,6 +347,10 @@ function attachStudio(state: State): State {
     albums: state.albums ?? [],
     stockBatches: state.stockBatches ?? [],
     stockMovements: state.stockMovements ?? [],
+    installments: state.installments ?? [],
+    ledgerEntries: state.ledgerEntries ?? [],
+    settlements: state.settlements ?? [],
+    settlementLines: state.settlementLines ?? [],
   };
 }
 

@@ -4,7 +4,8 @@ import { createSeed } from "@/lib/seed";
 import { sql, transaction } from "@/lib/server/db";
 import type { SessionUser } from "@/lib/server/session";
 import { isAlbum } from "@/lib/album";
-import type { AlbumRecord, Graduate, Montage, ProductionGroup, Sale, SaleItem, Seller, State, StockBatch, StockMovement, Visit } from "@/lib/types";
+import { ensureInstallments } from "@/lib/server/finance";
+import type { AlbumRecord, Graduate, Installment, LedgerEntry, Montage, ProductionGroup, Sale, SaleItem, Seller, Settlement, SettlementLine, State, StockBatch, StockMovement, Visit } from "@/lib/types";
 
 const META = "studio";
 
@@ -53,6 +54,11 @@ export async function readOperation(): Promise<State | null> {
   const albums = (await sql<{ payload: string }>("select payload from albums")).map((row) => parse<AlbumRecord>(row.payload, null as unknown as AlbumRecord)).filter(Boolean);
   const stockBatches = (await sql<{ payload: string }>("select payload from stock_batches")).map((row) => parse<StockBatch>(row.payload, null as unknown as StockBatch)).filter(Boolean);
   const stockMovements = (await sql<{ payload: string }>("select payload from stock_movements")).map((row) => parse<StockMovement>(row.payload, null as unknown as StockMovement)).filter(Boolean);
+  await ensureInstallments(sales);
+  const installments = (await sql<{ payload: string }>("select payload from installments")).map((row) => parse<Installment>(row.payload, null as unknown as Installment)).filter(Boolean);
+  const ledgerEntries = (await sql<{ payload: string }>("select payload from ledger_entries")).map((row) => parse<LedgerEntry>(row.payload, null as unknown as LedgerEntry)).filter(Boolean);
+  const settlements = (await sql<{ payload: string }>("select payload from settlements")).map((row) => parse<Settlement>(row.payload, null as unknown as Settlement)).filter(Boolean);
+  const settlementLines = (await sql<{ payload: string }>("select payload from settlement_lines")).map((row) => parse<SettlementLine>(row.payload, null as unknown as SettlementLine)).filter(Boolean);
   const seed = createSeed("");
   return {
     seq: meta[0].seq,
@@ -70,6 +76,10 @@ export async function readOperation(): Promise<State | null> {
     albums: linkSoldAlbums(albums, sales),
     stockBatches,
     stockMovements,
+    installments,
+    ledgerEntries,
+    settlements,
+    settlementLines,
   };
 }
 
@@ -95,6 +105,12 @@ export function visibleOperation(state: State, session: SessionUser): State {
     albums: [],
     stockBatches: [],
     stockMovements: [],
+    installments: (state.installments ?? []).filter((entry) => sales.some((sale) => sale.id === entry.saleId)),
+    ledgerEntries: (state.ledgerEntries ?? []).filter((entry) => entry.sellerId === session.sellerId),
+    settlements: (state.settlements ?? []).filter((entry) => entry.sellerId === session.sellerId),
+    settlementLines: (state.settlementLines ?? []).filter((line) =>
+      (state.settlements ?? []).some((settlement) => settlement.id === line.settlementId && settlement.sellerId === session.sellerId),
+    ),
   };
 }
 
@@ -200,7 +216,8 @@ export async function writeOperation(incoming: State, session: SessionUser): Pro
       [META, next.seq, next.saleSeq, JSON.stringify(next.prices), JSON.stringify(next.clauses), JSON.stringify(next.sellers), JSON.stringify(next.accounts)],
     );
   });
-  return next;
+  await ensureInstallments(next.sales);
+  return (await readOperation()) ?? next;
 }
 
 function mergeOperation(current: State, incoming: State, session: SessionUser, replaceAll: boolean): State {
@@ -217,6 +234,10 @@ function mergeOperation(current: State, incoming: State, session: SessionUser, r
       albums: current.albums ?? [],
       stockBatches: current.stockBatches ?? [],
       stockMovements: current.stockMovements ?? [],
+      installments: current.installments ?? [],
+      ledgerEntries: current.ledgerEntries ?? [],
+      settlements: current.settlements ?? [],
+      settlementLines: current.settlementLines ?? [],
     };
   }
   if (session.role === "vendedor") {
@@ -243,6 +264,10 @@ function mergeOperation(current: State, incoming: State, session: SessionUser, r
       albums: current.albums ?? [],
       stockBatches: current.stockBatches ?? [],
       stockMovements: current.stockMovements ?? [],
+      installments: current.installments ?? [],
+      ledgerEntries: current.ledgerEntries ?? [],
+      settlements: current.settlements ?? [],
+      settlementLines: current.settlementLines ?? [],
     };
   }
   const sales = current.sales.map((sale) => {
@@ -258,6 +283,10 @@ function mergeOperation(current: State, incoming: State, session: SessionUser, r
     albums: current.albums ?? [],
     stockBatches: current.stockBatches ?? [],
     stockMovements: current.stockMovements ?? [],
+    installments: current.installments ?? [],
+    ledgerEntries: current.ledgerEntries ?? [],
+    settlements: current.settlements ?? [],
+    settlementLines: current.settlementLines ?? [],
     sellers: mergeSellers(current.sellers, incoming.sellers, session),
   };
 }

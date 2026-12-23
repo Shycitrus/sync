@@ -203,6 +203,43 @@ export type StockMovement = {
   note: string;
 };
 
+export type Installment = {
+  id: string;
+  saleId: string;
+  number: number;
+  dueOn: string;
+  amountCents: number;
+};
+
+export type LedgerEntry = {
+  id: string;
+  saleId: string;
+  installmentId: string;
+  sellerId: string;
+  kind: "pagamento" | "estorno";
+  amountCents: number;
+  on: string;
+  actorId: string;
+  note: string;
+};
+
+export type Settlement = {
+  id: string;
+  number: string;
+  sellerId: string;
+  createdOn: string;
+  paidOn: string;
+  status: "aberto" | "pago";
+  note: string;
+};
+
+export type SettlementLine = {
+  id: string;
+  settlementId: string;
+  entryId: string;
+  amountCents: number;
+};
+
 export type State = {
   seq: number;
   saleSeq: number;
@@ -219,6 +256,10 @@ export type State = {
   albums?: AlbumRecord[];
   stockBatches?: StockBatch[];
   stockMovements?: StockMovement[];
+  installments?: Installment[];
+  ledgerEntries?: LedgerEntry[];
+  settlements?: Settlement[];
+  settlementLines?: SettlementLine[];
 };
 
 export type Result<T extends object = Record<string, never>> =
