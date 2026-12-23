@@ -351,6 +351,8 @@ function attachStudio(state: State): State {
     ledgerEntries: state.ledgerEntries ?? [],
     settlements: state.settlements ?? [],
     settlementLines: state.settlementLines ?? [],
+    tickets: state.tickets ?? [],
+    ticketEvents: state.ticketEvents ?? [],
   };
 }
 

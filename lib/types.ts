@@ -240,6 +240,32 @@ export type SettlementLine = {
   amountCents: number;
 };
 
+export type TicketCategory = "produto" | "acessorio" | "entrega" | "pagamento" | "album" | "outro";
+
+export type TicketStatus = "aberto" | "andamento" | "resolvido";
+
+export type SupportTicket = {
+  id: string;
+  number: string;
+  saleId: string;
+  graduateId: string;
+  category: TicketCategory;
+  description: string;
+  ownerId: string;
+  openedOn: string;
+  updatedOn: string;
+  status: TicketStatus;
+};
+
+export type TicketEvent = {
+  id: string;
+  ticketId: string;
+  on: string;
+  actorId: string;
+  note: string;
+  status: TicketStatus;
+};
+
 export type State = {
   seq: number;
   saleSeq: number;
@@ -260,6 +286,8 @@ export type State = {
   ledgerEntries?: LedgerEntry[];
   settlements?: Settlement[];
   settlementLines?: SettlementLine[];
+  tickets?: SupportTicket[];
+  ticketEvents?: TicketEvent[];
 };
 
 export type Result<T extends object = Record<string, never>> =

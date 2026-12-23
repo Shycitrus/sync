@@ -13,6 +13,7 @@ import {
   RotateCcwIcon,
   PackageIcon,
   WalletIcon,
+  LifeBuoyIcon,
   SchoolIcon,
   ScrollTextIcon,
   SearchIcon,
@@ -61,6 +62,7 @@ const NAV: NavItem[] = [
   { href: "/producao", label: "Produção", icon: WorkflowIcon, badge: "fila" },
   { href: "/estoque", label: "Estoque", icon: PackageIcon },
   { href: "/financeiro", label: "Financeiro", icon: WalletIcon },
+  { href: "/sac", label: "SAC", icon: LifeBuoyIcon },
   { href: "/montagens", label: "Montagens", icon: LayersIcon },
 ];
 
@@ -81,6 +83,7 @@ function navFor(role: Role): NavItem[] {
       { href: "/vendas", label: "Contratos", icon: FileTextIcon, badge: "venda" },
       { href: "/unidades", label: "Unidades", icon: SchoolIcon },
       { href: "/financeiro", label: "Financeiro", icon: WalletIcon },
+      { href: "/sac", label: "SAC", icon: LifeBuoyIcon },
       { href: "/", label: "Painel", icon: LayoutDashboardIcon },
       { href: "/montagens", label: "Montagens", icon: LayersIcon },
       { href: "/equipe", label: "Equipe", icon: UserRoundIcon },
@@ -92,6 +95,7 @@ function navFor(role: Role): NavItem[] {
     { href: "/montagens", label: "Montagens", icon: LayersIcon },
     { href: "/producao", label: "Produção", icon: WorkflowIcon, badge: "fila" },
     { href: "/estoque", label: "Estoque", icon: PackageIcon },
+    { href: "/sac", label: "SAC", icon: LifeBuoyIcon },
     { href: "/equipe", label: "Equipe", icon: UserRoundIcon },
   ];
 }

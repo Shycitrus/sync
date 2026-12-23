@@ -24,5 +24,7 @@ export function createSeed(today: string): State {
     ledgerEntries: [],
     settlements: [],
     settlementLines: [],
+    tickets: [],
+    ticketEvents: [],
   };
 }

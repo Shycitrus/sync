@@ -231,6 +231,17 @@ function ContractEditor({ state, sale }: { state: State; sale: Sale }) {
           <p className="text-xs font-medium tracking-wide text-primary uppercase">Contrato e ordem de serviço</p>
           <h1 className="text-2xl font-semibold tracking-tight">{sale.number}</h1>
           {cancelled ? <p className="mt-1 text-sm text-destructive">Contrato cancelado. Os outros formandos da unidade seguem.</p> : null}
+          <p className="mt-2 text-sm">
+            <Link href="/sac" className="underline">
+              SAC deste contrato
+            </Link>
+            {(state.tickets ?? []).filter((ticket) => ticket.saleId === sale.id).length > 0
+              ? ` · ${(state.tickets ?? [])
+                  .filter((ticket) => ticket.saleId === sale.id)
+                  .map((ticket) => ticket.number)
+                  .join(", ")}`
+              : " · nenhum protocolo"}
+          </p>
         </div>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" onClick={() => persist()}>

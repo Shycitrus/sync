@@ -5,7 +5,7 @@ import { sql, transaction } from "@/lib/server/db";
 import type { SessionUser } from "@/lib/server/session";
 import { isAlbum } from "@/lib/album";
 import { ensureInstallments } from "@/lib/server/finance";
-import type { AlbumRecord, Graduate, Installment, LedgerEntry, Montage, ProductionGroup, Sale, SaleItem, Seller, Settlement, SettlementLine, State, StockBatch, StockMovement, Visit } from "@/lib/types";
+import type { AlbumRecord, Graduate, Installment, LedgerEntry, Montage, ProductionGroup, Sale, SaleItem, Seller, Settlement, SettlementLine, State, StockBatch, StockMovement, SupportTicket, TicketEvent, Visit } from "@/lib/types";
 
 const META = "studio";
 
@@ -59,6 +59,8 @@ export async function readOperation(): Promise<State | null> {
   const ledgerEntries = (await sql<{ payload: string }>("select payload from ledger_entries")).map((row) => parse<LedgerEntry>(row.payload, null as unknown as LedgerEntry)).filter(Boolean);
   const settlements = (await sql<{ payload: string }>("select payload from settlements")).map((row) => parse<Settlement>(row.payload, null as unknown as Settlement)).filter(Boolean);
   const settlementLines = (await sql<{ payload: string }>("select payload from settlement_lines")).map((row) => parse<SettlementLine>(row.payload, null as unknown as SettlementLine)).filter(Boolean);
+  const tickets = (await sql<{ payload: string }>("select payload from support_tickets")).map((row) => parse<SupportTicket>(row.payload, null as unknown as SupportTicket)).filter(Boolean);
+  const ticketEvents = (await sql<{ payload: string }>("select payload from ticket_events")).map((row) => parse<TicketEvent>(row.payload, null as unknown as TicketEvent)).filter(Boolean);
   const seed = createSeed("");
   return {
     seq: meta[0].seq,
@@ -80,6 +82,8 @@ export async function readOperation(): Promise<State | null> {
     ledgerEntries,
     settlements,
     settlementLines,
+    tickets,
+    ticketEvents,
   };
 }
 
@@ -110,6 +114,10 @@ export function visibleOperation(state: State, session: SessionUser): State {
     settlements: (state.settlements ?? []).filter((entry) => entry.sellerId === session.sellerId),
     settlementLines: (state.settlementLines ?? []).filter((line) =>
       (state.settlements ?? []).some((settlement) => settlement.id === line.settlementId && settlement.sellerId === session.sellerId),
+    ),
+    tickets: (state.tickets ?? []).filter((ticket) => sales.some((sale) => sale.id === ticket.saleId)),
+    ticketEvents: (state.ticketEvents ?? []).filter((event) =>
+      (state.tickets ?? []).some((ticket) => ticket.id === event.ticketId && sales.some((sale) => sale.id === ticket.saleId)),
     ),
   };
 }
@@ -238,6 +246,8 @@ function mergeOperation(current: State, incoming: State, session: SessionUser, r
       ledgerEntries: current.ledgerEntries ?? [],
       settlements: current.settlements ?? [],
       settlementLines: current.settlementLines ?? [],
+      tickets: current.tickets ?? [],
+      ticketEvents: current.ticketEvents ?? [],
     };
   }
   if (session.role === "vendedor") {
@@ -268,6 +278,8 @@ function mergeOperation(current: State, incoming: State, session: SessionUser, r
       ledgerEntries: current.ledgerEntries ?? [],
       settlements: current.settlements ?? [],
       settlementLines: current.settlementLines ?? [],
+      tickets: current.tickets ?? [],
+      ticketEvents: current.ticketEvents ?? [],
     };
   }
   const sales = current.sales.map((sale) => {
@@ -287,6 +299,8 @@ function mergeOperation(current: State, incoming: State, session: SessionUser, r
     ledgerEntries: current.ledgerEntries ?? [],
     settlements: current.settlements ?? [],
     settlementLines: current.settlementLines ?? [],
+    tickets: current.tickets ?? [],
+    ticketEvents: current.ticketEvents ?? [],
     sellers: mergeSellers(current.sellers, incoming.sellers, session),
   };
 }
