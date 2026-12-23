@@ -344,6 +344,9 @@ function attachStudio(state: State): State {
     prices: normalizeBook(state.prices),
     clauses: normalizeClauses(state.clauses),
     groups: normalizeGroups(state.groups),
+    albums: state.albums ?? [],
+    stockBatches: state.stockBatches ?? [],
+    stockMovements: state.stockMovements ?? [],
   };
 }
 

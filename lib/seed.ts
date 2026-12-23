@@ -17,5 +17,8 @@ export function createSeed(today: string): State {
     clauses: defaultClauses(),
     groups: [],
     units: [],
+    albums: [],
+    stockBatches: [],
+    stockMovements: [],
   };
 }

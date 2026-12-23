@@ -172,6 +172,37 @@ export type Sale = {
   items: SaleItem[];
 };
 
+export type AlbumRecord = {
+  id: string;
+  unitId: string;
+  graduateId: string;
+  number: string;
+  photoCount: number;
+  className: string;
+  saleId: string;
+  status: "estoque" | "saida";
+};
+
+export type StockBatch = {
+  id: string;
+  number: string;
+  sellerId: string;
+  createdOn: string;
+  status: "ativo" | "devolvido";
+  albumIds: string[];
+  note: string;
+};
+
+export type StockMovement = {
+  id: string;
+  albumId: string;
+  batchId: string;
+  kind: "saida" | "devolucao";
+  on: string;
+  actorId: string;
+  note: string;
+};
+
 export type State = {
   seq: number;
   saleSeq: number;
@@ -185,6 +216,9 @@ export type State = {
   clauses: string[];
   groups: ProductionGroup[];
   units?: Unit[];
+  albums?: AlbumRecord[];
+  stockBatches?: StockBatch[];
+  stockMovements?: StockMovement[];
 };
 
 export type Result<T extends object = Record<string, never>> =

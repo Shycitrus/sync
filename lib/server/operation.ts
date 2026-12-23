@@ -3,7 +3,8 @@ import "server-only";
 import { createSeed } from "@/lib/seed";
 import { sql, transaction } from "@/lib/server/db";
 import type { SessionUser } from "@/lib/server/session";
-import type { Graduate, Montage, ProductionGroup, Sale, SaleItem, Seller, State, Visit } from "@/lib/types";
+import { isAlbum } from "@/lib/album";
+import type { AlbumRecord, Graduate, Montage, ProductionGroup, Sale, SaleItem, Seller, State, StockBatch, StockMovement, Visit } from "@/lib/types";
 
 const META = "studio";
 
@@ -49,6 +50,9 @@ export async function readOperation(): Promise<State | null> {
   const units = (await sql<{ id: string; school: string; ceremony_on: string; pending: boolean }>(
     "select id, school, ceremony_on, pending from units where pending = false",
   )).map((row) => ({ id: row.id, school: row.school, ceremonyOn: row.ceremony_on }));
+  const albums = (await sql<{ payload: string }>("select payload from albums")).map((row) => parse<AlbumRecord>(row.payload, null as unknown as AlbumRecord)).filter(Boolean);
+  const stockBatches = (await sql<{ payload: string }>("select payload from stock_batches")).map((row) => parse<StockBatch>(row.payload, null as unknown as StockBatch)).filter(Boolean);
+  const stockMovements = (await sql<{ payload: string }>("select payload from stock_movements")).map((row) => parse<StockMovement>(row.payload, null as unknown as StockMovement)).filter(Boolean);
   const seed = createSeed("");
   return {
     seq: meta[0].seq,
@@ -63,7 +67,19 @@ export async function readOperation(): Promise<State | null> {
     montages,
     groups,
     units,
+    albums: linkSoldAlbums(albums, sales),
+    stockBatches,
+    stockMovements,
   };
+}
+
+export function linkSoldAlbums(albums: AlbumRecord[], sales: Sale[]): AlbumRecord[] {
+  return albums.map((album) => {
+    const sale = sales.find(
+      (entry) => entry.graduateId === album.graduateId && entry.cancelled !== true && entry.items.some((item) => isAlbum(item.kind)),
+    );
+    return { ...album, saleId: sale?.id ?? "" };
+  });
 }
 
 export function visibleOperation(state: State, session: SessionUser): State {
@@ -76,6 +92,9 @@ export function visibleOperation(state: State, session: SessionUser): State {
     sales,
     visits,
     graduates: state.graduates.filter((graduate) => graduateIds.has(graduate.id) || Boolean(graduate.contractNumber)),
+    albums: [],
+    stockBatches: [],
+    stockMovements: [],
   };
 }
 
@@ -95,6 +114,9 @@ export async function writeOperation(incoming: State, session: SessionUser): Pro
     await query("delete from montages");
     await query("delete from production_groups");
     await query("delete from units");
+    await query("delete from albums");
+    await query("delete from stock_batches");
+    await query("delete from stock_movements");
     const units = new Map<string, { id: string; school: string; ceremonyOn: string; pending: boolean }>();
     units.set("pending", { id: "pending", school: "", ceremonyOn: "", pending: true });
     for (const unit of next.units ?? []) {
@@ -145,6 +167,32 @@ export async function writeOperation(incoming: State, session: SessionUser): Pro
     for (const group of next.groups ?? []) {
       await query("insert into production_groups (id, payload) values ($1, $2)", [group.id, JSON.stringify(group)]);
     }
+    for (const album of linkSoldAlbums(next.albums ?? [], next.sales)) {
+      await query("insert into albums (id, unit_id, graduate_id, number, payload) values ($1, $2, $3, $4, $5)", [
+        album.id,
+        album.unitId,
+        album.graduateId,
+        album.number,
+        JSON.stringify(album),
+      ]);
+    }
+    for (const batch of next.stockBatches ?? []) {
+      await query("insert into stock_batches (id, number, seller_id, status, payload) values ($1, $2, $3, $4, $5)", [
+        batch.id,
+        batch.number,
+        batch.sellerId,
+        batch.status,
+        JSON.stringify(batch),
+      ]);
+    }
+    for (const movement of next.stockMovements ?? []) {
+      await query("insert into stock_movements (id, album_id, batch_id, payload) values ($1, $2, $3, $4)", [
+        movement.id,
+        movement.albumId,
+        movement.batchId,
+        JSON.stringify(movement),
+      ]);
+    }
     await query(
       `insert into operation_meta (id, seq, sale_seq, prices, clauses, sellers, accounts)
        values ($1, $2, $3, $4, $5, $6, $7)
@@ -166,6 +214,9 @@ function mergeOperation(current: State, incoming: State, session: SessionUser, r
       montages: incoming.montages,
       graduates: mergeById(current.graduates, incoming.graduates),
       units: mergeById(current.units ?? [], incoming.units ?? []),
+      albums: current.albums ?? [],
+      stockBatches: current.stockBatches ?? [],
+      stockMovements: current.stockMovements ?? [],
     };
   }
   if (session.role === "vendedor") {
@@ -189,6 +240,9 @@ function mergeOperation(current: State, incoming: State, session: SessionUser, r
       graduates,
       montages: incoming.montages,
       units: mergeById(current.units ?? [], incoming.units ?? []),
+      albums: current.albums ?? [],
+      stockBatches: current.stockBatches ?? [],
+      stockMovements: current.stockMovements ?? [],
     };
   }
   const sales = current.sales.map((sale) => {
@@ -201,6 +255,9 @@ function mergeOperation(current: State, incoming: State, session: SessionUser, r
     montages: incoming.montages,
     groups: incoming.groups ?? current.groups,
     units: current.units ?? [],
+    albums: current.albums ?? [],
+    stockBatches: current.stockBatches ?? [],
+    stockMovements: current.stockMovements ?? [],
     sellers: mergeSellers(current.sellers, incoming.sellers, session),
   };
 }
