@@ -1,4 +1,5 @@
 import { isAlbum } from "@/lib/album";
+import { formatDay } from "@/lib/format";
 import { findGraduate } from "@/lib/lookup";
 import type { ProductionGroup, Sale, State } from "@/lib/types";
 
@@ -51,7 +52,9 @@ export function familyLabel(institution: string): string {
 export function assignAlbums(state: State, sale: Sale): State {
   const graduate = findGraduate(state, sale.graduateId);
   const month = sale.createdOn.slice(0, 7);
-  const name = familyLabel(graduate?.institution ?? "");
+  const school = graduate?.institution.trim() || familyLabel(graduate?.institution ?? "");
+  const ceremonyOn = graduate?.ceremonyOn.trim() ?? "";
+  const name = ceremonyOn ? `${school} · ${formatDay(ceremonyOn)}` : familyLabel(school);
   const key = groupKey(name);
   let groups = [...(state.groups ?? [])];
   for (const item of sale.items) {

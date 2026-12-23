@@ -714,7 +714,11 @@ export function updateMontage(
     authorId: previous?.authorId || (publishing ? input.actorId : undefined),
     publishedOn: previous?.publishedOn || (publishing ? input.today : undefined),
     title: clip(input.montage.title ?? previous?.title ?? "", 80),
-    tags: cleanTags(input.montage.tags ?? previous?.tags ?? []),
+    tags: cleanTags(
+      publishing && !saleId && (kind === "album" || kind === "album_estojo" || kind === "diploma")
+        ? [...(input.montage.tags ?? previous?.tags ?? []), "Sem contrato"]
+        : (input.montage.tags ?? previous?.tags ?? []),
+    ),
   };
   const exists = state.montages.some((entry) => entry.id === montage.id);
   let next: State = {

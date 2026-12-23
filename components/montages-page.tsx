@@ -6,7 +6,7 @@ import { toast } from "sonner";
 import { PageHeader, Pending } from "@/components/bits";
 import { Button } from "@/components/ui/button";
 import { PRODUCTS } from "@/lib/catalog";
-import { findGraduate, findSeller } from "@/lib/lookup";
+import { findGraduate, findSeller, unitLabel } from "@/lib/lookup";
 import { useStore } from "@/lib/store";
 import type { ItemKind, Montage } from "@/lib/types";
 
@@ -121,7 +121,7 @@ export function MontagesPage() {
                     {PRODUCTS[item.kind].label} · {graduate?.name ?? "Formando"}
                   </span>
                   <span className="mt-1 block text-sm text-muted-foreground">
-                    {sale.number} · {seller?.name ?? "Vendedor"}
+                    {sale.number} · {seller?.name ?? "Vendedor"} · {unitLabel(graduate)}
                   </span>
                   <span className="mt-3 block text-sm">{task(item.kind)}</span>
                   {item.kind === "revista" && pageCount > 0 ? (

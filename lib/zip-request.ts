@@ -100,7 +100,8 @@ export function parseZipRequest(
   const graduateName = cleanName(String(graduate.name ?? ""));
   const sellerName = cleanName(String(seller.name ?? ""));
   const graduatePhone = cleanPhone(String(graduate.phone ?? ""));
-  const sellerPhone = cleanPhone(String(seller.phone ?? ""));
+  const sellerPhoneRaw = String(seller.phone ?? "").trim();
+  const sellerPhone = sellerPhoneRaw ? cleanPhone(sellerPhoneRaw) : "";
   const email = cleanEmail(String(graduate.email ?? ""));
   const course = cleanName(String(graduate.course ?? ""));
   const institution = cleanName(String(graduate.institution ?? ""));
@@ -112,7 +113,7 @@ export function parseZipRequest(
     !graduateName ||
     !sellerName ||
     !graduatePhone ||
-    !sellerPhone ||
+    sellerPhone === null ||
     email === null ||
     !course ||
     !institution ||

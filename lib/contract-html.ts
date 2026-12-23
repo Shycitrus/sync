@@ -154,7 +154,7 @@ export function contractHtml(file: ContractFile): string {
     <p class="muted">${escapeHtml(file.graduate.phone)}${file.graduate.email ? ` · ${escapeHtml(file.graduate.email)}` : ""}</p>
     <p class="muted">Colação ${escapeHtml(formatDay(file.graduate.ceremonyOn))}</p>
     <h2>Vendedor da visita</h2>
-    <p>${escapeHtml(file.seller.name)} · ${escapeHtml(file.seller.phone)}</p>
+    <p>${escapeHtml(file.seller.phone ? `${file.seller.name} · ${file.seller.phone}` : file.seller.name)}</p>
     <h2>Itens</h2>
     <table>
       <thead>

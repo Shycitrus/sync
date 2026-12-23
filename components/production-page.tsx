@@ -23,7 +23,7 @@ import { buildProductionReport } from "@/lib/report-xlsx";
 import { todayStamp } from "@/lib/dates";
 import { downloadStudentFile, loadDiplomaFile } from "@/lib/files";
 import { formatDay, formatMonth } from "@/lib/format";
-import { findGraduate, findSeller } from "@/lib/lookup";
+import { findGraduate, findSeller, unitIdOf, unitLabel } from "@/lib/lookup";
 import { useStore } from "@/lib/store";
 import type { ContractPatch, Montage, Sale, SaleItem, Stage, State } from "@/lib/types";
 import { cn } from "@/lib/utils";
@@ -78,21 +78,25 @@ export function ProductionPage() {
 
   const today = todayStamp();
   const cards: Card[] = state.sales.filter((sale) => sale.cancelled !== true).flatMap((sale) => sale.items.map((item) => ({ sale, item })));
-  const schools = [...new Set(cards.map((card) => findGraduate(current, card.sale.graduateId)?.institution ?? ""))]
-    .filter(Boolean)
-    .sort((a, b) => a.localeCompare(b, "pt-BR"));
+  const schools = [...new Map(
+    cards.flatMap((card) => {
+      const graduate = findGraduate(current, card.sale.graduateId);
+      const id = unitIdOf(graduate);
+      return id ? [[id, unitLabel(graduate)] as const] : [];
+    }),
+  ).entries()].sort((a, b) => a[1].localeCompare(b[1], "pt-BR"));
   const years = [...new Set(cards.map((card) => card.sale.createdOn.slice(0, 4)))].sort();
   const months = [...new Set(cards.map((card) => monthKey(card.sale.createdOn)))]
     .filter((value) => year === "todos" || value.startsWith(year))
     .sort();
-  const schoolValue = school === "todas" || schools.includes(school) ? school : "todas";
+  const schoolValue = school === "todas" || schools.some(([id]) => id === school) ? school : "todas";
   const yearValue = year === "todos" || years.includes(year) ? year : "todos";
   const monthValue = month === "todos" || months.includes(month) ? month : "todos";
   const contractQuery = contract.trim().toLocaleLowerCase("pt-BR");
   const personQuery = person.trim().toLocaleLowerCase("pt-BR");
   function matches(card: Card): boolean {
     const graduate = findGraduate(current, card.sale.graduateId);
-    if (schoolValue !== "todas" && graduate?.institution !== schoolValue) return false;
+    if (schoolValue !== "todas" && unitIdOf(graduate) !== schoolValue) return false;
     if (yearValue !== "todos" && !card.sale.createdOn.startsWith(yearValue)) return false;
     if (monthValue !== "todos" && monthKey(card.sale.createdOn) !== monthValue) return false;
     if (contractQuery && !card.sale.number.toLocaleLowerCase("pt-BR").includes(contractQuery)) return false;
@@ -127,8 +131,9 @@ export function ProductionPage() {
 
   async function exportSheet() {
     const albums = filtered.filter((card) => isAlbum(card.item.kind));
-    const schoolsInSheet = [...new Set(albums.map((card) => findGraduate(current, card.sale.graduateId)?.institution ?? "").filter(Boolean))];
-    const unidade = schoolValue !== "todas" ? schoolValue : schoolsInSheet.length === 1 ? schoolsInSheet[0] : "Todas";
+    const unitsInSheet = [...new Set(albums.map((card) => unitLabel(findGraduate(current, card.sale.graduateId))).filter((label) => label !== "Sem unidade"))];
+    const selectedUnit = schools.find(([id]) => id === schoolValue)?.[1];
+    const unidade = schoolValue !== "todas" && selectedUnit ? selectedUnit : unitsInSheet.length === 1 ? unitsInSheet[0] : "Todas";
     const rows = albums
       .map((card) => {
         const graduate = findGraduate(current, card.sale.graduateId);
@@ -244,13 +249,13 @@ export function ProductionPage() {
       ) : null}
 
       <div className="grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:grid-cols-2 lg:grid-cols-3">
-        <Field label="Escola">
+        <Field label="Unidade">
           <Choice
             value={schoolValue}
             onValueChange={setSchool}
             options={[
-              { value: "todas", label: "Todas as escolas" },
-              ...schools.map((name) => ({ value: name, label: name })),
+              { value: "todas", label: "Todas as unidades" },
+              ...schools.map(([id, label]) => ({ value: id, label })),
             ]}
           />
         </Field>
@@ -363,7 +368,7 @@ export function ProductionPage() {
                         }
                       />
                       <span className="truncate">
-                        {graduate?.institution || "Sem escola"} · {graduate?.name ?? "Formando"}
+                        {unitLabel(graduate)} · {graduate?.name ?? "Formando"}
                       </span>
                     </label>
                   </li>
@@ -398,7 +403,7 @@ export function ProductionPage() {
                         <span className="text-xs text-muted-foreground">{osNumber(card.sale.number, card.item.kind)}</span>
                         <span className="mt-1 block font-medium">{PRODUCTS[card.item.kind].label}</span>
                         <span className="block truncate text-sm">{graduate?.name ?? "Formando"}</span>
-                        <span className="block truncate text-xs text-muted-foreground">{graduate?.institution || "Sem escola"}</span>
+                        <span className="block truncate text-xs text-muted-foreground">{unitLabel(graduate)}</span>
                         <span className="mt-2 block text-xs font-medium">{albumPaceLabel(pace)}</span>
                         <TagLine tags={card.item.tags} />
                       </button>
@@ -442,7 +447,7 @@ export function ProductionPage() {
                         <span className="mt-1 block font-medium">{PRODUCTS[card.item.kind].label}</span>
                         <span className="block truncate text-sm">{graduate?.name ?? "Formando"}</span>
                         <span className="block truncate text-xs text-muted-foreground">
-                          {graduate?.institution || "Sem escola"}
+                          {unitLabel(graduate)}
                           {card.sale.digital ? " · arquivo digital" : ""}
                         </span>
                         <span className="mt-1 block truncate text-xs">
@@ -562,7 +567,7 @@ function ItemSheet({
         </SheetHeader>
         <div className="space-y-4 px-4 pb-6">
           <p className="text-sm">
-            {graduate?.institution || "Sem escola"} · venda {formatDay(sale.createdOn)} · entrou em {formatDay(item.updatedOn)}
+            {unitLabel(graduate)} · venda {formatDay(sale.createdOn)} · entrou em {formatDay(item.updatedOn)}
           </p>
           <p className="text-sm">Enviado por {seller?.name ?? "—"}{item.fileName ? ` · ${item.fileName}` : ""}</p>
           <TagEditor

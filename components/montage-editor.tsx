@@ -11,7 +11,7 @@ import { ALBUM_FORMATS, buildAlbum, rotatePhoto } from "@/lib/album-pdf";
 import { contain, cover } from "@/lib/fit";
 import { deleteMontagePhoto, loadMontagePhoto, loadStudentFile, saveMontagePhoto } from "@/lib/files";
 import { printPixels, renderFotoTela } from "@/lib/fototela";
-import { findGraduate } from "@/lib/lookup";
+import { findGraduate, unitLabel } from "@/lib/lookup";
 import { imagesFromStudentFile } from "@/lib/photo-sources";
 import { DropboxPick } from "@/components/dropbox-pick";
 import { DiplomaEditor } from "@/components/diploma-editor";
@@ -71,7 +71,7 @@ export function MontageEditor({ itemId }: { itemId: string }) {
   const [urls, setUrls] = useState<Record<string, string>>({});
   const [busy, setBusy] = useState("");
   if (!ready || !state) return <Pending />;
-  const job = state.sales.flatMap((sale) => sale.items.map((item) => ({ sale, item }))).find((entry) => entry.item.id === itemId);
+  const job = state.sales.filter((sale) => sale.cancelled !== true).flatMap((sale) => sale.items.map((item) => ({ sale, item }))).find((entry) => entry.item.id === itemId);
   const stored = state.montages.find((entry) => entry.id === itemId || entry.itemId === itemId) ?? null;
   const kind = job && mountable(job.item.kind) ? job.item.kind : stored?.kind && mountable(stored.kind) ? stored.kind : null;
   if (!kind) return <p className="text-sm text-muted-foreground">Montagem não encontrada.</p>;
@@ -88,7 +88,7 @@ export function MontageEditor({ itemId }: { itemId: string }) {
   }
 
   const heading = loose ? montage.title || PRODUCTS[kind].label : `${PRODUCTS[kind].label} · ${graduate?.name ?? "Formando"}`;
-  const detail = loose ? "Montagem livre, sem contrato." : `${osNumber(job.sale.number, kind)} · ${graduate?.institution || "Escola"}`;
+  const detail = loose ? "Montagem livre, sem contrato." : `${osNumber(job.sale.number, kind)} · ${unitLabel(graduate)}`;
   const nameField = loose ? (
     <Field label="Nome da montagem">
       <Input
