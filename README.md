@@ -1,14 +1,14 @@
 # Sync
 
-Da venda ao envio. O vendedor registra álbum, diploma, foto-tela, revista e álbum com estojo na casa do formando. A venda gera o contrato, que também é a ordem de serviço. O arquivo do cadastro segue para a produção.
+Da venda ao envio. A venda é da unidade: a escola com a data de colação. Cada formando fica com o próprio contrato, os itens e o preço daquele momento. O contrato também é a ordem de serviço.
 
 Os contratos, os formandos e a produção ficam no servidor, no mesmo banco do login. A senha fica no servidor, e a sessão não é um identificador solto na página. Os arquivos grandes continuam no navegador em que foram enviados. Não há cobrança real. O link colado do Dropbox continua valendo. Com a conta conectada, o site lista a pasta, puxa as fotos e cria o link. A chave e o segredo do app ficam em DROPBOX_APP_KEY e DROPBOX_APP_SECRET. A URL de retorno é https://sync-shycitrus.vercel.app/api/dropbox/callback.
 
 ## O fluxo
 
 1. **Login.** Admin, vendedor e operador entram com e-mail e senha. Na entrada, o cadastro cria vendedor ou operador. O admin cria as outras contas, inclusive outro admin, e pode marcar um perfil já cadastrado como admin. A precificação (para todos ou para uma pessoa) e as cláusulas padrão dos contratos ficam no painel do admin. Redefinir a senha na entrada pede a senha atual. O admin vê a operação e, nos contratos, filtra também por vendedor. O vendedor vê vender, contratos, montagens e só as próprias visitas. O operador vê montagens e produção.
-2. **Visita.** O nome do formando é digitado na hora. A visita de um vendedor não aparece no login de outro. A unidade é a escola com a data de colação. Cada formando da unidade recebe um número de contrato. A venda na tela ainda é a do formando.
-3. **Venda.** O cadastro pede a escola ou faculdade e o arquivo pessoal do aluno. Cada item incluído pode levar um arquivo e um link do Dropbox. O preço começa em A definir e só entra na venda depois que o admin grava o valor. O arquivo digital também. O contrato nasce preenchido, com as cláusulas padrão.
+2. **Visita.** O nome do formando é digitado na hora. A visita de um vendedor não aparece no login de outro. A unidade é a escola com a data de colação. Cada formando da unidade recebe um número de contrato.
+3. **Venda.** A venda nova nasce pela unidade e gera um contrato por formando. Cada item incluído pede o arquivo de cada formando. O arquivo pessoal do aluno continua opcional. O preço fica gravado no contrato: mudar a tabela depois não altera contrato já fechado. Cancelar um formando não cancela os outros. O preço começa em A definir e só entra na venda depois que o admin grava o valor.
 4. **Produção.** A fila separa por mês. O que foi publicado na montagem sem contrato entra no mês do envio. Admin e operador marcam tags e filtram a fila por elas. A planilha sai no modelo do relatório: empresa, unidade, data, quantidade de álbuns, quantidade de fotos e o nome de cada álbum. O cartão do álbum fica vermelho depois de 3 meses da venda.
 5. **Montagem.** A aba é livre: revista, álbum, diploma e foto-tela abrem sem contrato e sem filtro de vendedor. A revista gera um booklet saddle stitch em 24×30 cm, com escala ou recorte. O álbum mostra as fotos importadas ou vindas de um link do Dropbox, permite excluir a selecionada e gera o PDF em 30,5×23,5 cm ou 35,5×26,5 cm. O diploma é o arquivo que se envia, com o nome de quem recebe.
 

@@ -67,7 +67,7 @@ export function VisitList({
                       <div className="flex shrink-0 flex-wrap gap-2">
                         {canSell && graduate ? (
                           <Link
-                            href={`/vender?formando=${graduate.id}`}
+                            href="/vender"
                             className={buttonVariants({ variant: "outline", size: "sm" })}
                           >
                             Registrar venda

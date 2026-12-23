@@ -82,6 +82,7 @@ export function SalesPage() {
                     <span className="min-w-0">
                       <span className="block font-medium">
                         {sale.number} · {graduate?.name ?? "Formando"}
+                        {sale.cancelled ? " · Cancelado" : ""}
                       </span>
                       <span className="mt-1 block text-sm text-muted-foreground">
                         {seller?.name ?? "Vendedor"} · {formatDay(sale.createdOn)} · prazo {formatDay(sale.deadline)} · {PAYMENTS[sale.payment]}

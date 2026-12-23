@@ -1,12 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { AwardIcon, BookOpenIcon, FrameIcon, NewspaperIcon, PackageIcon } from "lucide-react";
 import { toast } from "sonner";
 import { Choice } from "@/components/choice";
 import { Field, Money, PageHeader, Pending } from "@/components/bits";
-import { GraduateFields, emptyGraduate } from "@/components/graduate-fields";
 import { DropboxPick } from "@/components/dropbox-pick";
 import { StudentFileField } from "@/components/student-file";
 import { Button } from "@/components/ui/button";
@@ -16,10 +15,10 @@ import { Textarea } from "@/components/ui/textarea";
 import { PAYMENTS, PRODUCT_ORDER, PRODUCTS } from "@/lib/catalog";
 import { addDays, todayStamp } from "@/lib/dates";
 import { saveStudentFile } from "@/lib/files";
-import { moneyInput, parseDecimal } from "@/lib/format";
+import { formatDay, moneyInput, parseDecimal } from "@/lib/format";
 import { priceFor } from "@/lib/prices";
 import { useStore } from "@/lib/store";
-import type { GraduateDraft, ItemKind, Payment, PlaceSaleInput, PriceBook, State } from "@/lib/types";
+import type { ItemKind, Payment, PriceBook, State, UnitSaleInput } from "@/lib/types";
 import { cn } from "@/lib/utils";
 
 const ICONS = {
@@ -36,7 +35,6 @@ type ItemDraft = {
   price: string;
   details: string;
   dropbox: string;
-  file: File | null;
 };
 
 function textPrice(value: number | null): string {
@@ -53,60 +51,66 @@ function blankItems(book: PriceBook, sellerId: string): Record<ItemKind, ItemDra
         price: textPrice(priceFor(book, sellerId, kind)),
         details: "",
         dropbox: "",
-        file: null,
       },
     ]),
   ) as Record<ItemKind, ItemDraft>;
 }
 
-export function SaleForm() {
+export function UnitSaleForm() {
   const params = useSearchParams();
-  const preset = params.get("formando") ?? "";
-  const { ready, state, placeSale, viewerId } = useStore();
-  if (!ready || !state) return <Pending label="Abrindo a visita…" />;
+  const preset = params.get("unidade") ?? "";
+  const { ready, state, placeUnitSale, viewerId } = useStore();
+  if (!ready || !state) return <Pending label="Abrindo a venda…" />;
   const viewer = state.sellers.find((person) => person.id === viewerId) ?? null;
   if (!viewer || (viewer.role !== "vendedor" && viewer.role !== "admin")) {
     return (
       <PageHeader
-        eyebrow="Na casa do formando"
-        title="Nova venda"
+        eyebrow="Unidade"
+        title="Venda da unidade"
         description="A venda fica no login de vendedor ou admin. Entre com um desses logins para registrar."
       />
     );
   }
-  return <SaleEditor key={`${viewer.id}:${preset || "nova"}`} state={state} preset={preset} sellerId={viewer.id} placeSale={placeSale} />;
+  return <UnitSaleEditor key={`${viewer.id}:${preset || "nova"}`} state={state} preset={preset} sellerId={viewer.id} placeUnitSale={placeUnitSale} />;
 }
 
-function SaleEditor({
+function UnitSaleEditor({
   state,
   preset,
   sellerId,
-  placeSale,
+  placeUnitSale,
 }: {
   state: State;
   preset: string;
   sellerId: string;
-  placeSale: (input: PlaceSaleInput) => {
+  placeUnitSale: (input: UnitSaleInput) => {
     ok: boolean;
     message: string;
-    data?: { saleId: string; graduateId: string };
+    data?: { saleIds: string[]; unitId: string };
   };
 }) {
   const router = useRouter();
-  const linked = state.graduates.some((graduate) => graduate.id === preset);
-  const [graduateMode, setGraduateMode] = useState<"lista" | "novo">(linked ? "lista" : "novo");
-  const [graduateId, setGraduateId] = useState(linked ? preset : state.graduates[0]?.id ?? "");
-  const [graduate, setGraduate] = useState<GraduateDraft>(emptyGraduate());
+  const units = state.units ?? [];
+  const sold = useMemo(() => new Set(state.sales.map((sale) => sale.graduateId)), [state.sales]);
+  const [unitId, setUnitId] = useState(units.some((unit) => unit.id === preset) ? preset : units[0]?.id ?? "");
   const [items, setItems] = useState(() => blankItems(state.prices, sellerId));
+  const [files, setFiles] = useState<Record<string, Partial<Record<ItemKind, File | null>>>>({});
+  const [personal, setPersonal] = useState<Record<string, File | null>>({});
   const [deadline, setDeadline] = useState(addDays(todayStamp(), 21));
   const [payment, setPayment] = useState<Payment>("pix");
   const [installments, setInstallments] = useState("1");
   const [discount, setDiscount] = useState("");
   const [notes, setNotes] = useState("");
-  const [file, setFile] = useState<File | null>(null);
   const [digital, setDigital] = useState(false);
   const [digitalPrice, setDigitalPrice] = useState(() => textPrice(priceFor(state.prices, sellerId, "digital")));
   const [error, setError] = useState("");
+
+  const unit = units.find((entry) => entry.id === unitId) ?? null;
+  const people = unit
+    ? state.graduates.filter(
+        (graduate) => graduate.institution === unit.school && graduate.ceremonyOn === unit.ceremonyOn && !sold.has(graduate.id),
+      )
+    : [];
 
   function updateItem(kind: ItemKind, patch: Partial<ItemDraft>) {
     setItems((current) => ({ ...current, [kind]: { ...current[kind], ...patch } }));
@@ -127,16 +131,20 @@ function SaleEditor({
 
   async function submit(event: React.FormEvent) {
     event.preventDefault();
-    const payloadItems = [];
+    if (!unit) {
+      setError("Escolha a unidade da venda.");
+      return;
+    }
+    if (people.length === 0) {
+      setError("Cadastre os formandos da unidade antes de vender.");
+      return;
+    }
+    const payloadItems: UnitSaleInput["items"] = [];
     for (const kind of PRODUCT_ORDER) {
       const draft = items[kind];
       if (!draft.on) continue;
       const qty = Number(draft.qty);
       const unitPrice = parseDecimal(draft.price);
-      if (!draft.file) {
-        setError(`Envie o arquivo de ${PRODUCTS[kind].label}.`);
-        return;
-      }
       if (!draft.price.trim()) {
         setError(`O preço de ${PRODUCTS[kind].label} está a definir. O admin precisa gravar esse valor.`);
         return;
@@ -145,13 +153,18 @@ function SaleEditor({
         setError(`O preço de ${PRODUCTS[kind].label} não está válido.`);
         return;
       }
+      for (const person of people) {
+        if (!files[person.id]?.[kind]) {
+          setError(`Envie o arquivo de ${PRODUCTS[kind].label} de ${person.name}.`);
+          return;
+        }
+      }
       payloadItems.push({
         kind,
         qty,
         unitPrice,
         details: draft.details,
         dropboxUrl: draft.dropbox,
-        fileName: draft.file?.name ?? "",
       });
     }
     const discountNumber = discount.trim() ? parseDecimal(discount) : 0;
@@ -168,94 +181,95 @@ function SaleEditor({
       setError("O preço do arquivo digital não está válido.");
       return;
     }
-    const result = placeSale({
+    const result = placeUnitSale({
       sellerId,
-      newSeller: null,
-      graduateId,
-      newGraduate: graduateMode === "novo" ? graduate : null,
+      unitId: unit.id,
       deadline,
       payment,
       installments: Number(installments),
       discount: discountNumber,
       notes,
-      fileName: file?.name ?? "",
       digital,
       digitalPrice: digitalNumber,
       items: payloadItems,
+      graduates: people.map((person) => ({
+        graduateId: person.id,
+        fileName: personal[person.id]?.name ?? "",
+        items: payloadItems.map((item) => ({
+          kind: item.kind,
+          fileName: files[person.id]?.[item.kind]?.name ?? "",
+        })),
+      })),
     });
     if (!result.ok) {
       setError(result.message);
       return;
     }
-    if (file && result.data?.graduateId) {
-      try {
-        await saveStudentFile(result.data.graduateId, file);
-      } catch {
-        toast.error("A venda entrou, mas o arquivo pessoal não ficou salvo neste navegador.");
-      }
-    }
-    if (result.data?.saleId) {
-      for (const kind of PRODUCT_ORDER) {
-        const attached = items[kind];
-        if (!attached.on || !attached.file) continue;
+    const saleIds = result.data?.saleIds ?? [];
+    for (const [index, person] of people.entries()) {
+      const saleId = saleIds[index];
+      const own = personal[person.id];
+      if (own) {
         try {
-          await saveStudentFile(`item/${result.data.saleId}-${kind}`, attached.file);
+          await saveStudentFile(person.id, own);
         } catch {
-          toast.error(`A venda entrou, mas o arquivo de ${PRODUCTS[kind].label} não ficou salvo neste navegador.`);
+          toast.error(`A venda entrou, mas o arquivo pessoal de ${person.name} não ficou salvo neste navegador.`);
+        }
+      }
+      if (!saleId) continue;
+      for (const kind of PRODUCT_ORDER) {
+        const attached = files[person.id]?.[kind];
+        if (!items[kind].on || !attached) continue;
+        try {
+          await saveStudentFile(`item/${saleId}-${kind}`, attached);
+        } catch {
+          toast.error(`A venda entrou, mas o arquivo de ${PRODUCTS[kind].label} de ${person.name} não ficou salvo neste navegador.`);
         }
       }
     }
     toast.success(result.message);
-    router.push(`/vendas/${result.data?.saleId ?? ""}`);
+    router.push(saleIds[0] ? `/vendas/${saleIds[0]}` : "/vendas");
   }
 
   return (
     <form onSubmit={submit} className="space-y-8">
       <PageHeader
-        eyebrow="Na casa do formando"
-        title="Nova venda"
-        description="Formando, itens e o arquivo de cada item."
+        eyebrow="Unidade"
+        title="Venda da unidade"
+        description="A venda cobre os formandos da escola e da data de colação. Cada um fica com o próprio contrato, os itens e o preço deste momento."
       />
 
       <section className="space-y-4 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
-        <div className="flex flex-wrap gap-2">
-          <Button type="button" variant={graduateMode === "novo" ? "default" : "outline"} onClick={() => setGraduateMode("novo")}>
-            Cadastrar nesta visita
-          </Button>
-          <Button type="button" variant={graduateMode === "lista" ? "default" : "outline"} onClick={() => setGraduateMode("lista")}>
-            Formando já cadastrado
-          </Button>
-        </div>
-        {graduateMode === "lista" ? (
-          <Field label="Formando">
-            <Choice
-              value={graduateId}
-              onValueChange={setGraduateId}
-              options={state.graduates.map((person) => ({
-                value: person.id,
-                label: `${person.name} · ${person.course}`,
-              }))}
-            />
-          </Field>
-        ) : (
-          <GraduateFields value={graduate} onChange={setGraduate} />
-        )}
-        <StudentFileField
-          existingName={
-            graduateMode === "lista"
-              ? state.graduates.find((person) => person.id === graduateId)?.fileName
-              : undefined
-          }
-          file={file}
-          onFile={setFile}
-          onReject={setError}
-        />
+        <Field label="Unidade">
+          <Choice
+            label="Unidade"
+            value={unitId}
+            onValueChange={setUnitId}
+            options={units.map((entry) => ({
+              value: entry.id,
+              label: `${entry.school} · ${formatDay(entry.ceremonyOn)}`,
+            }))}
+          />
+        </Field>
+        {units.length === 0 ? <p className="text-sm text-muted-foreground">Cadastre a unidade e os formandos antes de vender.</p> : null}
+        {unit && people.length === 0 ? (
+          <p className="text-sm text-muted-foreground">Os formandos desta unidade já têm contrato, ou ainda não foram cadastrados.</p>
+        ) : null}
+        {people.length > 0 ? (
+          <ul className="space-y-1 text-sm">
+            {people.map((person) => (
+              <li key={person.id}>
+                {person.contractNumber ?? "Sem número"} · {person.name}
+              </li>
+            ))}
+          </ul>
+        ) : null}
       </section>
 
       <section className="space-y-3">
         <div>
           <h2 className="text-sm font-medium">Itens da formatura</h2>
-          <p className="mt-1 text-sm text-muted-foreground">Cada item incluído precisa do arquivo.</p>
+          <p className="mt-1 text-sm text-muted-foreground">Cada item incluído precisa do arquivo de cada formando.</p>
         </div>
         <div className="grid gap-3">
           {PRODUCT_ORDER.map((kind) => {
@@ -266,10 +280,7 @@ function SaleEditor({
             return (
               <article
                 key={kind}
-                className={cn(
-                  "rounded-xl bg-card p-4 ring-1",
-                  draft.on ? "ring-primary/50" : "ring-foreground/10",
-                )}
+                className={cn("rounded-xl bg-card p-4 ring-1", draft.on ? "ring-primary/50" : "ring-foreground/10")}
               >
                 <div className="flex items-start justify-between gap-3">
                   <div className="flex min-w-0 items-start gap-3">
@@ -285,23 +296,14 @@ function SaleEditor({
                       </span>
                     </span>
                   </div>
-                  <Button
-                    type="button"
-                    variant={draft.on ? "secondary" : "outline"}
-                    onClick={() => updateItem(kind, { on: !draft.on })}
-                  >
+                  <Button type="button" variant={draft.on ? "secondary" : "outline"} onClick={() => updateItem(kind, { on: !draft.on })}>
                     {draft.on ? "Tirar" : "Incluir"}
                   </Button>
                 </div>
                 {draft.on ? (
                   <div className="mt-4 grid gap-3 sm:grid-cols-2">
                     <Field label="Quantidade">
-                      <Input
-                        inputMode="numeric"
-                        value={draft.qty}
-                        onChange={(event) => updateItem(kind, { qty: event.target.value })}
-                        className="h-10"
-                      />
+                      <Input inputMode="numeric" value={draft.qty} onChange={(event) => updateItem(kind, { qty: event.target.value })} className="h-10" />
                     </Field>
                     <Field label="Preço">
                       <Input
@@ -315,33 +317,7 @@ function SaleEditor({
                     </Field>
                     <div className="sm:col-span-2">
                       <Field label="Personalização" hint="Capa, páginas, nome no diploma, tamanho da tela">
-                        <Input
-                          value={draft.details}
-                          onChange={(event) => updateItem(kind, { details: event.target.value })}
-                          className="h-10"
-                        />
-                      </Field>
-                    </div>
-                    <div className="sm:col-span-2">
-                      <Field label="Arquivo deste item">
-                        <input
-                          type="file"
-                          className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-2"
-                          onChange={(event) => {
-                            const next = event.target.files?.[0] ?? null;
-                            if (next && next.size > 40 * 1024 * 1024) {
-                              setError("O arquivo passa de 40 MB. Envie um arquivo menor.");
-                              event.target.value = "";
-                              updateItem(kind, { file: null });
-                              return;
-                            }
-                            setError("");
-                            updateItem(kind, { file: next });
-                          }}
-                        />
-                        <span className="block text-sm text-muted-foreground">
-                          {draft.file ? `Selecionado: ${draft.file.name}` : "Nenhum arquivo deste item."}
-                        </span>
+                        <Input value={draft.details} onChange={(event) => updateItem(kind, { details: event.target.value })} className="h-10" />
                       </Field>
                     </div>
                     <div className="sm:col-span-2">
@@ -363,11 +339,7 @@ function SaleEditor({
         </div>
         <div className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
           <label className="flex items-start gap-3">
-            <Checkbox
-              className="mt-0.5"
-              checked={digital}
-              onCheckedChange={(value) => setDigital(value === true)}
-            />
+            <Checkbox className="mt-0.5" checked={digital} onCheckedChange={(value) => setDigital(value === true)} />
             <span>
               <span className="block font-medium">Arquivo digital</span>
               <span className="block text-sm text-muted-foreground">Entra no total. Não vai para a fila.</span>
@@ -389,6 +361,43 @@ function SaleEditor({
           ) : null}
         </div>
       </section>
+
+      {people.map((person) => (
+        <section key={person.id} className="space-y-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+          <h2 className="text-sm font-medium">
+            {person.contractNumber ?? "Sem número"} · {person.name}
+          </h2>
+          <StudentFileField
+            existingName={person.fileName || undefined}
+            file={personal[person.id] ?? null}
+            onFile={(file) => setPersonal((current) => ({ ...current, [person.id]: file }))}
+            onReject={setError}
+          />
+          {selected.map((kind) => (
+            <Field key={kind} label={`Arquivo de ${PRODUCTS[kind].label}`}>
+              <input
+                type="file"
+                aria-label={`Arquivo de ${PRODUCTS[kind].label} de ${person.name}`}
+                className="block w-full text-sm file:mr-3 file:rounded-md file:border-0 file:bg-muted file:px-3 file:py-2"
+                onChange={(event) => {
+                  const next = event.target.files?.[0] ?? null;
+                  if (next && next.size > 40 * 1024 * 1024) {
+                    setError("O arquivo passa de 40 MB. Envie um arquivo menor.");
+                    event.target.value = "";
+                    setFiles((current) => ({ ...current, [person.id]: { ...current[person.id], [kind]: null } }));
+                    return;
+                  }
+                  setError("");
+                  setFiles((current) => ({ ...current, [person.id]: { ...current[person.id], [kind]: next } }));
+                }}
+              />
+              <span className="block text-sm text-muted-foreground">
+                {files[person.id]?.[kind] ? `Selecionado: ${files[person.id]?.[kind]?.name}` : "Nenhum arquivo deste item."}
+              </span>
+            </Field>
+          ))}
+        </section>
+      ))}
 
       <section className="grid gap-3 rounded-xl bg-card p-4 ring-1 ring-foreground/10 sm:grid-cols-2">
         <Field label="Prazo">
@@ -413,11 +422,11 @@ function SaleEditor({
             />
           </Field>
         ) : null}
-        <Field label="Desconto" hint="Opcional. Use 0 ou deixe em branco.">
+        <Field label="Desconto" hint="Opcional. Vale para cada contrato. Use 0 ou deixe em branco.">
           <Input inputMode="decimal" value={discount} onChange={(event) => setDiscount(event.target.value)} className="h-10" placeholder="0,00" />
         </Field>
         <div className="sm:col-span-2">
-          <Field label="Observação da visita">
+          <Field label="Observação da venda">
             <Textarea value={notes} onChange={(event) => setNotes(event.target.value)} />
           </Field>
         </div>
@@ -431,7 +440,7 @@ function SaleEditor({
         ) : null}
         <div className="flex flex-wrap items-center justify-between gap-3">
           <p className="text-sm">
-            <span className="text-muted-foreground">Total da visita </span>
+            <span className="text-muted-foreground">Total de cada formando </span>
             {priceOpen ? (
               <span className="text-base font-semibold">A definir</span>
             ) : (
@@ -439,7 +448,7 @@ function SaleEditor({
             )}
           </p>
           <Button type="submit" className="h-11 px-4">
-            Gerar contrato
+            Vender unidade
           </Button>
         </div>
       </div>

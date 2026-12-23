@@ -168,6 +168,7 @@ export type Sale = {
   signatureSeller: string;
   digital: boolean;
   digitalPrice?: number;
+  cancelled?: boolean;
   items: SaleItem[];
 };
 
@@ -192,17 +193,14 @@ export type Result<T extends object = Record<string, never>> =
 
 export type Focus = { type: "graduate"; id: string } | null;
 
-export type PlaceSaleInput = {
+export type UnitSaleInput = {
   sellerId: string;
-  newSeller: { name: string; phone: string } | null;
-  graduateId: string;
-  newGraduate: GraduateDraft | null;
+  unitId: string;
   deadline: string;
   payment: Payment;
   installments: number;
   discount: number;
   notes: string;
-  fileName: string;
   digital: boolean;
   digitalPrice: number;
   items: {
@@ -211,7 +209,11 @@ export type PlaceSaleInput = {
     unitPrice: number;
     details: string;
     dropboxUrl: string;
+  }[];
+  graduates: {
+    graduateId: string;
     fileName: string;
+    items: { kind: ItemKind; fileName: string }[];
   }[];
 };
 

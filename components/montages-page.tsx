@@ -65,6 +65,7 @@ export function MontagesPage() {
   }
 
   const jobs = state.sales
+    .filter((sale) => sale.cancelled !== true)
     .flatMap((sale) => sale.items.filter((item) => mountable(item.kind)).map((item) => ({ sale, item })))
     .sort((a, b) => a.sale.number.localeCompare(b.sale.number));
   const loose = state.montages.filter((montage) => !montage.saleId && montage.kind && mountable(montage.kind));

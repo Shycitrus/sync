@@ -21,7 +21,7 @@ export function HomePage() {
   const month = today.slice(0, 7);
   const viewer = state.sellers.find((person) => person.id === viewerId) ?? null;
   const own = viewer?.role === "vendedor";
-  const sales = state.sales.filter((sale) => !own || sale.sellerId === viewer?.id);
+  const sales = state.sales.filter((sale) => sale.cancelled !== true && (!own || sale.sellerId === viewer?.id));
   const rows: Row[] = sales.flatMap((sale) => sale.items.map((item) => ({ sale, item })));
   const sold = sales.filter((sale) => sale.createdOn.startsWith(month));
   const soldItems = sold.flatMap((sale) => sale.items);

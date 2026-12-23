@@ -10,7 +10,7 @@ import {
   cancelSale,
   cancelVisit,
   createProductionGroup,
-  placeSale,
+  placeUnitSale,
   registerAccount,
   returnItem,
   saveGraduate,
@@ -32,7 +32,7 @@ import type {
   GraduateDraft,
   Montage,
   MontageTemplate,
-  PlaceSaleInput,
+  UnitSaleInput,
   ProductionGroup,
   PriceBook,
   Result,
@@ -629,7 +629,7 @@ export function useStore() {
       if (password.length < 3) return { ok: false as const, message: "A senha precisa de pelo menos 3 caracteres." };
       return postJson("/api/auth/password", { email, password, currentPassword });
     },
-    placeSale: (input: PlaceSaleInput) =>
+    placeUnitSale: (input: UnitSaleInput) =>
       run((state, today) => {
         const actor = state.sellers.find((person) => person.id === load().viewerId);
         if (!actor || (actor.role !== "admin" && actor.role !== "vendedor")) {
@@ -638,7 +638,7 @@ export function useStore() {
             result: { ok: false as const, message: "Entre com o login de vendedor ou admin para registrar a venda." },
           };
         }
-        return placeSale(state, { ...input, sellerId: actor.id, newSeller: null }, today);
+        return placeUnitSale(state, { ...input, sellerId: actor.id }, today);
       }),
     setPrices: (sellerId: string, table: PriceBook["all"] | null) =>
       run((state) => setPrices(state, { actorId: load().viewerId ?? "", sellerId, table })),

@@ -1,9 +1,10 @@
 "use client";
 
 import { useMemo, useState } from "react";
+import Link from "next/link";
 import { toast } from "sonner";
 import { Field, PageHeader, Pending } from "@/components/bits";
-import { Button } from "@/components/ui/button";
+import { Button, buttonVariants } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { formatDay } from "@/lib/format";
 import { useStore } from "@/lib/store";
@@ -140,6 +141,9 @@ export function UnitsPage() {
               </button>
               {open?.id === unit.id ? (
                 <div className="mt-4 space-y-4">
+                  <Link href={`/vender?unidade=${encodeURIComponent(unit.id)}`} className={buttonVariants({ className: "h-10 px-3" })}>
+                    Vender unidade
+                  </Link>
                   <ul className="space-y-1 text-sm">
                     {people.map((graduate) => (
                       <li key={graduate.id}>

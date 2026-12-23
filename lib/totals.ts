@@ -17,6 +17,6 @@ export function saleTotal(sale: { items: Priced[]; discount: number; digital?: b
   return roundMoney(Math.max(0, saleGross(sale) - sale.discount));
 }
 
-export function saleLocked(sale: Pick<Sale, "items">): boolean {
-  return sale.items.some((item) => item.stage !== "venda");
+export function saleLocked(sale: Pick<Sale, "items" | "cancelled">): boolean {
+  return sale.cancelled === true || sale.items.some((item) => item.stage !== "venda");
 }

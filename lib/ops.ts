@@ -15,7 +15,6 @@ import type {
   MagazinePage,
   Montage,
   MontageTemplate,
-  PlaceSaleInput,
   PriceKey,
   PriceTable,
   Result,
@@ -24,6 +23,7 @@ import type {
   SaleItem,
   Seller,
   State,
+  UnitSaleInput,
 } from "@/lib/types";
 import { cleanFileName } from "@/lib/files";
 import {
@@ -36,7 +36,6 @@ import {
   parseGraduate,
   parseKind,
   parsePayment,
-  parseSeller,
   cleanDate,
 } from "@/lib/validate";
 
@@ -105,146 +104,6 @@ export function saveGraduate(
   };
 }
 
-export function placeSale(
-  state: State,
-  input: PlaceSaleInput,
-  today: string,
-): Outcome<{ saleId: string; graduateId: string }> {
-  let current = state;
-  let seller: Seller | null = null;
-  if (input.newSeller) {
-    const parsed = parseSeller(input.newSeller);
-    if (!parsed.ok) return fail(state, parsed.message);
-    const taken = takeId(current, "v");
-    current = taken.state;
-    seller = { id: taken.id, ...parsed.value, role: "vendedor" };
-  } else {
-    seller = findSeller(current, input.sellerId);
-    if (!seller || (seller.role !== "vendedor" && seller.role !== "admin")) {
-      return fail(state, "Entre com o login de vendedor ou admin para registrar a venda.");
-    }
-  }
-
-  let graduate: Graduate | null = null;
-  if (input.newGraduate) {
-    const parsed = parseGraduate(input.newGraduate);
-    if (!parsed.ok) return fail(state, parsed.message);
-    const taken = takeId(current, "g");
-    current = taken.state;
-    graduate = { id: taken.id, ...parsed.value, fileName: "" };
-  } else {
-    graduate = findGraduate(current, input.graduateId);
-    if (!graduate) return fail(state, "Escolha o formando da visita.");
-  }
-  const incoming = input.fileName.trim() ? cleanFileName(input.fileName) : null;
-  if (input.fileName.trim() && !incoming) {
-    return fail(state, "O nome do arquivo não está válido.");
-  }
-  graduate = { ...graduate, fileName: incoming || graduate.fileName || "" };
-
-  const deadline = cleanDate(input.deadline);
-  if (!deadline) return fail(state, "Informe o prazo combinado.");
-  const payment = parsePayment(input.payment);
-  if (!payment) return fail(state, "Escolha a forma de pagamento.");
-  const installments =
-    payment === "pix" || payment === "dinheiro" ? 1 : input.installments;
-  if (!Number.isInteger(installments) || installments < 1 || installments > 12) {
-    return fail(state, "As parcelas vão de 1 a 12.");
-  }
-  const discount = cleanMoney(input.discount);
-  if (discount === null) return fail(state, "O desconto não está válido.");
-  if (input.items.length === 0) {
-    return fail(state, "Escolha pelo menos um item: álbum, diploma, foto-tela, revista ou álbum com estojo.");
-  }
-  if (input.items.length > PRODUCT_LIMIT) {
-    return fail(state, "Uma venda leva no máximo um de cada item.");
-  }
-
-  const seen = new Set<string>();
-  const items: SaleItem[] = [];
-  for (const raw of input.items) {
-    const kind = parseKind(raw.kind);
-    if (!kind || seen.has(kind)) {
-      return fail(state, "Cada item entra uma vez na venda. Ajuste a quantidade se precisar de mais de um.");
-    }
-    seen.add(kind);
-    const qty = cleanQty(raw.qty);
-    if (qty === null) return fail(state, `A quantidade de ${PRODUCTS[kind].label} fica entre 1 e 20.`);
-    const unitPrice = cleanMoney(raw.unitPrice);
-    if (unitPrice === null) return fail(state, `O preço de ${PRODUCTS[kind].label} não está válido.`);
-    const link = cleanDropbox(raw.dropboxUrl);
-    if (!link.ok) return fail(state, `${PRODUCTS[kind].label}: ${link.message}`);
-    const named = raw.fileName.trim() ? cleanFileName(raw.fileName) : "";
-    if (!named) return fail(state, `Envie o arquivo de ${PRODUCTS[kind].label}.`);
-    items.push({
-      id: "",
-      kind,
-      qty,
-      unitPrice,
-      details: cleanText(raw.details, 280),
-      dropboxUrl: link.url,
-      fileName: named || "",
-      stage: "producao",
-      tracking: "",
-      returnNote: "",
-      updatedOn: today,
-    });
-  }
-
-  let digitalPrice = 0;
-  if (input.digital) {
-    const priced = cleanMoney(input.digitalPrice);
-    if (priced === null) return fail(state, "O preço do arquivo digital não está válido.");
-    digitalPrice = priced;
-  }
-  const gross = items.reduce((sum, item) => sum + item.qty * item.unitPrice, 0) + digitalPrice;
-  if (discount > gross) return fail(state, "O desconto não pode passar do valor dos itens.");
-
-  const reserved = graduate.contractNumber?.trim() ?? "";
-  const numbered = reserved ? current : { ...current, saleSeq: current.saleSeq + 1 };
-  const saleIdTaken = takeId(numbered, "s");
-  const number = reserved || `CT-${current.saleSeq}`;
-  const sale: Sale = {
-    id: saleIdTaken.id,
-    number,
-    sellerId: seller.id,
-    graduateId: graduate.id,
-    createdOn: today,
-    deadline,
-    payment,
-    installments,
-    discount,
-    notes: cleanText(input.notes, 800),
-    clause: "",
-    signatureGraduate: "",
-    signatureSeller: "",
-    digital: input.digital,
-    digitalPrice,
-    items: items.map((item) => ({ ...item, id: `${saleIdTaken.id}-${item.kind}` })),
-  };
-
-  const sellers = input.newSeller ? [seller, ...saleIdTaken.state.sellers] : saleIdTaken.state.sellers;
-  const graduates = input.newGraduate
-    ? [graduate, ...saleIdTaken.state.graduates]
-    : saleIdTaken.state.graduates.map((item) => (item.id === graduate.id ? graduate : item));
-
-  const drafted: State = {
-    ...saleIdTaken.state,
-    sellers,
-    graduates,
-    sales: [sale, ...saleIdTaken.state.sales],
-    groups: saleIdTaken.state.groups ?? [],
-  };
-  return {
-    state: assignAlbums(drafted, sale),
-    result: {
-      ok: true,
-      message: `Contrato ${number} gerado para ${graduate.name}. O arquivo foi para a produção.`,
-      data: { saleId: sale.id, graduateId: graduate.id },
-    },
-  };
-}
-
 const PRODUCT_LIMIT = 5;
 
 export function updateContract(
@@ -254,6 +113,7 @@ export function updateContract(
 ): Outcome<{ saleId: string }> {
   const sale = findSale(state, saleId);
   if (!sale) return fail(state, "Contrato não encontrado.");
+  if (sale.cancelled) return fail(state, "Esse contrato foi cancelado.");
   const deadline = cleanDate(patch.deadline);
   if (!deadline) return fail(state, "O prazo não está válido.");
   const payment = parsePayment(patch.payment);
@@ -348,6 +208,7 @@ export function advanceItem(
 ): Outcome<{ saleId: string }> {
   const sale = findSale(state, saleId);
   if (!sale) return fail(state, "Contrato não encontrado.");
+  if (sale.cancelled) return fail(state, "Esse contrato foi cancelado.");
   const item = sale.items.find((entry) => entry.id === itemId);
   if (!item) return fail(state, "Item não encontrado.");
   const graduate = findGraduate(state, sale.graduateId);
@@ -384,6 +245,7 @@ export function returnItem(
 ): Outcome<{ saleId: string }> {
   const sale = findSale(state, saleId);
   if (!sale) return fail(state, "Contrato não encontrado.");
+  if (sale.cancelled) return fail(state, "Esse contrato foi cancelado.");
   const item = sale.items.find((entry) => entry.id === itemId);
   if (!item) return fail(state, "Item não encontrado.");
   if (item.stage !== "conferencia") {
@@ -410,18 +272,165 @@ export function returnItem(
   };
 }
 
+export function placeUnitSale(
+  state: State,
+  input: UnitSaleInput,
+  today: string,
+): Outcome<{ saleIds: string[]; unitId: string }> {
+  const seller = findSeller(state, input.sellerId);
+  if (!seller || (seller.role !== "vendedor" && seller.role !== "admin")) {
+    return fail(state, "Entre com o login de vendedor ou admin para registrar a venda.");
+  }
+  const unit = (state.units ?? []).find((entry) => entry.id === input.unitId);
+  if (!unit) return fail(state, "Escolha a unidade da venda.");
+  const members = state.graduates.filter(
+    (graduate) => graduate.institution === unit.school && graduate.ceremonyOn === unit.ceremonyOn,
+  );
+  if (members.length === 0) return fail(state, "Cadastre os formandos da unidade antes de vender.");
+  const sold = new Set(state.sales.map((sale) => sale.graduateId));
+  const pending = members.filter((graduate) => !sold.has(graduate.id));
+  if (pending.length === 0) return fail(state, "Os formandos desta unidade já têm contrato fechado.");
+
+  const deadline = cleanDate(input.deadline);
+  if (!deadline) return fail(state, "Informe o prazo combinado.");
+  const payment = parsePayment(input.payment);
+  if (!payment) return fail(state, "Escolha a forma de pagamento.");
+  const installments = payment === "pix" || payment === "dinheiro" ? 1 : input.installments;
+  if (!Number.isInteger(installments) || installments < 1 || installments > 12) {
+    return fail(state, "As parcelas vão de 1 a 12.");
+  }
+  const discount = cleanMoney(input.discount);
+  if (discount === null) return fail(state, "O desconto não está válido.");
+  if (input.items.length === 0) {
+    return fail(state, "Escolha pelo menos um item: álbum, diploma, foto-tela, revista ou álbum com estojo.");
+  }
+  if (input.items.length > PRODUCT_LIMIT) {
+    return fail(state, "Uma venda leva no máximo um de cada item.");
+  }
+
+  const seen = new Set<string>();
+  const shared: Omit<SaleItem, "id" | "fileName">[] = [];
+  for (const raw of input.items) {
+    const kind = parseKind(raw.kind);
+    if (!kind || seen.has(kind)) {
+      return fail(state, "Cada item entra uma vez na venda. Ajuste a quantidade se precisar de mais de um.");
+    }
+    seen.add(kind);
+    const qty = cleanQty(raw.qty);
+    if (qty === null) return fail(state, `A quantidade de ${PRODUCTS[kind].label} fica entre 1 e 20.`);
+    const unitPrice = cleanMoney(raw.unitPrice);
+    if (unitPrice === null) return fail(state, `O preço de ${PRODUCTS[kind].label} não está válido.`);
+    const link = cleanDropbox(raw.dropboxUrl);
+    if (!link.ok) return fail(state, `${PRODUCTS[kind].label}: ${link.message}`);
+    shared.push({
+      kind,
+      qty,
+      unitPrice,
+      details: cleanText(raw.details, 280),
+      dropboxUrl: link.url,
+      stage: "producao",
+      tracking: "",
+      returnNote: "",
+      updatedOn: today,
+    });
+  }
+
+  let digitalPrice = 0;
+  if (input.digital) {
+    const priced = cleanMoney(input.digitalPrice);
+    if (priced === null) return fail(state, "O preço do arquivo digital não está válido.");
+    digitalPrice = priced;
+  }
+  const gross = shared.reduce((sum, item) => sum + item.qty * item.unitPrice, 0) + digitalPrice;
+  if (discount > gross) return fail(state, "O desconto não pode passar do valor dos itens.");
+
+  const files = new Map(input.graduates.map((entry) => [entry.graduateId, entry]));
+  let current = state;
+  const created: Sale[] = [];
+  const graduates = [...state.graduates];
+  for (const graduate of pending) {
+    const attached = files.get(graduate.id);
+    if (!attached) return fail(state, `Falta o arquivo de ${graduate.name}.`);
+    const personal = attached.fileName.trim() ? cleanFileName(attached.fileName) : "";
+    if (attached.fileName.trim() && !personal) {
+      return fail(state, `O arquivo pessoal de ${graduate.name} não está válido.`);
+    }
+    const items: SaleItem[] = [];
+    for (const item of shared) {
+      const named = attached.items.find((entry) => entry.kind === item.kind)?.fileName.trim() ?? "";
+      const fileName = named ? cleanFileName(named) : null;
+      if (!fileName) return fail(state, `Envie o arquivo de ${PRODUCTS[item.kind].label} de ${graduate.name}.`);
+      items.push({ ...item, id: "", fileName });
+    }
+    const reserved = graduate.contractNumber?.trim() ?? "";
+    if (!reserved) current = { ...current, saleSeq: current.saleSeq + 1 };
+    const number = reserved || `CT-${current.saleSeq - 1}`;
+    if (current.sales.some((sale) => sale.number === number) || created.some((sale) => sale.number === number)) {
+      return fail(state, `O número ${number} já está em outro contrato.`);
+    }
+    const taken = takeId(current, "s");
+    current = taken.state;
+    const sale: Sale = {
+      id: taken.id,
+      number,
+      sellerId: seller.id,
+      graduateId: graduate.id,
+      createdOn: today,
+      deadline,
+      payment,
+      installments,
+      discount,
+      notes: cleanText(input.notes, 800),
+      clause: "",
+      signatureGraduate: "",
+      signatureSeller: "",
+      digital: input.digital,
+      digitalPrice,
+      items: items.map((item) => ({ ...item, id: `${taken.id}-${item.kind}` })),
+    };
+    created.push(sale);
+    const index = graduates.findIndex((person) => person.id === graduate.id);
+    if (index >= 0) {
+      graduates[index] = {
+        ...graduates[index],
+        contractNumber: number,
+        fileName: personal || graduates[index].fileName || "",
+      };
+    }
+  }
+
+  let drafted: State = {
+    ...current,
+    graduates,
+    sales: [...created, ...current.sales],
+    groups: current.groups ?? [],
+    units: current.units ?? [],
+  };
+  for (const sale of created) drafted = assignAlbums(drafted, sale);
+  const names = created.map((sale) => sale.number).join(", ");
+  return {
+    state: drafted,
+    result: {
+      ok: true,
+      message: `Unidade ${unit.school} vendida. Contratos ${names}.`,
+      data: { saleIds: created.map((sale) => sale.id), unitId: unit.id },
+    },
+  };
+}
+
 export function cancelSale(state: State, saleId: string): Outcome<{ saleId: string }> {
   const sale = findSale(state, saleId);
   if (!sale) return fail(state, "Contrato não encontrado.");
-  if (saleLocked(sale)) {
-    return fail(
-      state,
-      "Só dá para desfazer a venda enquanto todos os itens ainda estão na etapa Venda.",
-    );
-  }
+  if (sale.cancelled) return fail(state, "Esse formando já está cancelado.");
+  const graduate = findGraduate(state, sale.graduateId);
+  const who = graduate?.name ?? "o formando";
   return {
-    state: { ...state, sales: state.sales.filter((item) => item.id !== saleId) },
-    result: { ok: true, message: `Venda ${sale.number} desfeita.`, data: { saleId } },
+    state: replaceSale(state, { ...sale, cancelled: true }),
+    result: {
+      ok: true,
+      message: `Contrato ${sale.number} de ${who} cancelado. Os outros formandos da unidade continuam.`,
+      data: { saleId },
+    },
   };
 }
 

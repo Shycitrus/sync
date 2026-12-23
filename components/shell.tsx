@@ -204,7 +204,7 @@ export function Shell({ children }: { children: ReactNode }) {
   }, [pathname]);
   const badges = useMemo(() => {
     const today = todayStamp();
-    const sales = state?.sales.filter((sale) => viewer?.role !== "vendedor" || sale.sellerId === viewer.id) ?? [];
+    const sales = state?.sales.filter((sale) => sale.cancelled !== true && (viewer?.role !== "vendedor" || sale.sellerId === viewer.id)) ?? [];
     const items = sales.flatMap((sale) => sale.items);
     const visits =
       state?.visits.filter(
@@ -229,7 +229,9 @@ export function Shell({ children }: { children: ReactNode }) {
         key: graduate.id,
         title: graduate.name,
         meta: `${graduate.course} · ${graduate.institution}`,
-        href: `/vender?formando=${graduate.id}`,
+        href: `/vender?unidade=${encodeURIComponent(
+          (state.units ?? []).find((unit) => unit.school === graduate.institution && unit.ceremonyOn === graduate.ceremonyOn)?.id ?? "",
+        )}`,
         focus: { type: "graduate", id: graduate.id },
       });
     }

@@ -107,6 +107,7 @@ function ContractEditor({ state, sale }: { state: State; sale: Sale }) {
   }));
   const [reasons, setReasons] = useState<Record<string, string>>({});
   const locked = saleLocked(sale);
+  const cancelled = sale.cancelled === true;
 
   useEffect(() => {
     document.title = `${sale.number} · Sync`;
@@ -229,6 +230,7 @@ function ContractEditor({ state, sale }: { state: State; sale: Sale }) {
         <div>
           <p className="text-xs font-medium tracking-wide text-primary uppercase">Contrato e ordem de serviço</p>
           <h1 className="text-2xl font-semibold tracking-tight">{sale.number}</h1>
+          {cancelled ? <p className="mt-1 text-sm text-destructive">Contrato cancelado. Os outros formandos da unidade seguem.</p> : null}
         </div>
         <div className="flex flex-wrap gap-2">
           <Button type="button" variant="outline" onClick={() => persist()}>
@@ -557,7 +559,7 @@ function ContractEditor({ state, sale }: { state: State; sale: Sale }) {
         </p>
       </article>
 
-      {!locked ? (
+      {!cancelled ? (
         <div className="no-print mt-4">
           <Button
             type="button"
@@ -572,7 +574,7 @@ function ContractEditor({ state, sale }: { state: State; sale: Sale }) {
               }
             }}
           >
-            Desfazer venda
+            Cancelar formando
           </Button>
         </div>
       ) : null}

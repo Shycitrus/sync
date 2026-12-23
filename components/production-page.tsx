@@ -77,7 +77,7 @@ export function ProductionPage() {
   const current = state;
 
   const today = todayStamp();
-  const cards: Card[] = state.sales.flatMap((sale) => sale.items.map((item) => ({ sale, item })));
+  const cards: Card[] = state.sales.filter((sale) => sale.cancelled !== true).flatMap((sale) => sale.items.map((item) => ({ sale, item })));
   const schools = [...new Set(cards.map((card) => findGraduate(current, card.sale.graduateId)?.institution ?? ""))]
     .filter(Boolean)
     .sort((a, b) => a.localeCompare(b, "pt-BR"));
@@ -106,7 +106,7 @@ export function ProductionPage() {
   const publishedLoose = state.montages.filter((montage) => {
     if (montage.published !== true) return false;
     if (montage.kind !== "album" && montage.kind !== "album_estojo" && montage.kind !== "diploma") return false;
-    const linked = state.sales.some((sale) =>
+    const linked = state.sales.filter((sale) => sale.cancelled !== true).some((sale) =>
       sale.items.some((item) => item.id === montage.itemId || item.id === montage.id),
     );
     if (linked) return false;
