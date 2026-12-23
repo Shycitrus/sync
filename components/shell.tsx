@@ -14,6 +14,7 @@ import {
   PackageIcon,
   WalletIcon,
   LifeBuoyIcon,
+  ChartColumnIcon,
   SchoolIcon,
   ScrollTextIcon,
   SearchIcon,
@@ -63,6 +64,7 @@ const NAV: NavItem[] = [
   { href: "/estoque", label: "Estoque", icon: PackageIcon },
   { href: "/financeiro", label: "Financeiro", icon: WalletIcon },
   { href: "/sac", label: "SAC", icon: LifeBuoyIcon },
+  { href: "/relatorios", label: "Relatórios", icon: ChartColumnIcon },
   { href: "/montagens", label: "Montagens", icon: LayersIcon },
 ];
 
@@ -84,6 +86,7 @@ function navFor(role: Role): NavItem[] {
       { href: "/unidades", label: "Unidades", icon: SchoolIcon },
       { href: "/financeiro", label: "Financeiro", icon: WalletIcon },
       { href: "/sac", label: "SAC", icon: LifeBuoyIcon },
+      { href: "/relatorios", label: "Relatórios", icon: ChartColumnIcon },
       { href: "/", label: "Painel", icon: LayoutDashboardIcon },
       { href: "/montagens", label: "Montagens", icon: LayersIcon },
       { href: "/equipe", label: "Equipe", icon: UserRoundIcon },
@@ -96,6 +99,7 @@ function navFor(role: Role): NavItem[] {
     { href: "/producao", label: "Produção", icon: WorkflowIcon, badge: "fila" },
     { href: "/estoque", label: "Estoque", icon: PackageIcon },
     { href: "/sac", label: "SAC", icon: LifeBuoyIcon },
+    { href: "/relatorios", label: "Relatórios", icon: ChartColumnIcon },
     { href: "/equipe", label: "Equipe", icon: UserRoundIcon },
   ];
 }
@@ -239,9 +243,12 @@ export function Shell({ children }: { children: ReactNode }) {
         key: graduate.id,
         title: graduate.name,
         meta: `${graduate.course} · ${graduate.institution}`,
-        href: `/vender?unidade=${encodeURIComponent(
-          (state.units ?? []).find((unit) => unit.school === graduate.institution && unit.ceremonyOn === graduate.ceremonyOn)?.id ?? "",
-        )}`,
+        href:
+          viewer?.role === "operador"
+            ? "/relatorios"
+            : `/vender?unidade=${encodeURIComponent(
+                (state.units ?? []).find((unit) => unit.school === graduate.institution && unit.ceremonyOn === graduate.ceremonyOn)?.id ?? "",
+              )}`,
         focus: { type: "graduate", id: graduate.id },
       });
     }
@@ -256,6 +263,20 @@ export function Shell({ children }: { children: ReactNode }) {
         title: `${sale.number} · ${graduate?.name ?? "Formando"}`,
         meta: "Contrato",
         href: `/vendas/${sale.id}`,
+        focus: null,
+      });
+    }
+    for (const ticket of state.tickets ?? []) {
+      const sale = state.sales.find((entry) => entry.id === ticket.saleId);
+      if (viewer?.role === "vendedor" && sale?.sellerId !== viewer.id) continue;
+      const graduate = findGraduate(state, ticket.graduateId);
+      const hay = `${ticket.number} ${sale?.number ?? ""} ${graduate?.name ?? ""}`.toLocaleLowerCase("pt-BR");
+      if (!hay.includes(term)) continue;
+      found.push({
+        key: ticket.id,
+        title: `${ticket.number} · ${graduate?.name ?? "Formando"}`,
+        meta: "Protocolo",
+        href: "/sac",
         focus: null,
       });
     }
@@ -319,8 +340,8 @@ export function Shell({ children }: { children: ReactNode }) {
                   if (event.key === "Escape") setQuery("");
                   if (event.key === "Enter" && hits[0]) openHit(hits[0]);
                 }}
-                placeholder="Buscar contrato, formando ou turma"
-                aria-label="Buscar contrato, formando ou turma"
+                placeholder="Buscar nome, contrato ou protocolo"
+                aria-label="Buscar nome, contrato ou protocolo"
                 className="bg-card pl-8"
               />
               {query.trim().length >= 2 ? (

@@ -493,7 +493,10 @@ async function pullOperation() {
   operationReady = false;
   try {
     const response = await fetch("/api/operation");
-    if (!response.ok) return;
+    if (!response.ok) {
+      commit({ ...load(), notice: "Não foi possível abrir a operação." });
+      return;
+    }
     const data = (await response.json()) as { empty?: boolean; state?: State | null };
     const local = load().state;
     if (data.empty && local && (local.sales.length > 0 || local.graduates.length > 0 || local.visits.length > 0)) {
@@ -508,6 +511,7 @@ async function pullOperation() {
     }
   } catch {
     applyingServer = false;
+    commit({ ...load(), notice: "Não foi possível abrir a operação." });
   }
   operationReady = true;
 }

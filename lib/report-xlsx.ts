@@ -70,6 +70,62 @@ const STYLES = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
   </cellXfs>
 </styleSheet>`;
 
+function unitSheet(rows: { label: string; graduates: number; contracts: number; cancelled: number; albums: number; open: string; tickets: number }[]): string {
+  const body = [
+    `<row r="1">${cell("A1", "Unidade", true)}${cell("B1", "Formandos", true)}${cell("C1", "Contratos", true)}${cell("D1", "Cancelados", true)}${cell("E1", "Álbuns vendidos", true)}${cell("F1", "Em aberto", true)}${cell("G1", "Protocolos", true)}</row>`,
+    ...rows.map((row, index) => {
+      const line = index + 2;
+      return `<row r="${line}">${cell(`A${line}`, row.label)}${cell(`B${line}`, row.graduates)}${cell(`C${line}`, row.contracts)}${cell(`D${line}`, row.cancelled)}${cell(`E${line}`, row.albums)}${cell(`F${line}`, row.open)}${cell(`G${line}`, row.tickets)}</row>`;
+    }),
+  ];
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main">
+  <sheetData>${body.join("")}</sheetData>
+</worksheet>`;
+}
+
+export async function buildUnitReport(
+  rows: { label: string; graduates: number; contracts: number; cancelled: number; albums: number; open: string; tickets: number }[],
+): Promise<Blob> {
+  const zip = new JSZip();
+  zip.file(
+    "[Content_Types].xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">
+  <Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>
+  <Default Extension="xml" ContentType="application/xml"/>
+  <Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>
+  <Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>
+  <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
+</Types>`,
+  );
+  zip.file(
+    "_rels/.rels",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/>
+</Relationships>`,
+  );
+  zip.file(
+    "xl/workbook.xml",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
+  <sheets><sheet name="Unidades" sheetId="1" r:id="rId1"/></sheets>
+</workbook>`,
+  );
+  zip.file(
+    "xl/_rels/workbook.xml.rels",
+    `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">
+  <Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/>
+  <Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>
+</Relationships>`,
+  );
+  zip.file("xl/styles.xml", STYLES);
+  zip.file("xl/worksheets/sheet1.xml", unitSheet(rows));
+  return zip.generateAsync({ type: "blob", mimeType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" });
+}
+
 export async function buildProductionReport(input: {
   empresa: string;
   unidade: string;

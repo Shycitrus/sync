@@ -18,7 +18,8 @@ export function canOpen(role: Role, pathname: string): boolean {
       pathname.startsWith("/equipe") ||
       pathname.startsWith("/unidades") ||
       pathname.startsWith("/financeiro") ||
-      pathname.startsWith("/sac")
+      pathname.startsWith("/sac") ||
+      pathname.startsWith("/relatorios")
     );
   }
   return (
@@ -27,6 +28,7 @@ export function canOpen(role: Role, pathname: string): boolean {
     pathname.startsWith("/producao") ||
     pathname.startsWith("/estoque") ||
     pathname.startsWith("/sac") ||
+    pathname.startsWith("/relatorios") ||
     pathname.startsWith("/equipe")
   );
 }

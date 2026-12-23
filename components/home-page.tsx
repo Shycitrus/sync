@@ -7,6 +7,8 @@ import { todayStamp } from "@/lib/dates";
 import { formatDay, formatLong, formatMoney, greeting } from "@/lib/format";
 import { findGraduate, findSeller } from "@/lib/lookup";
 import { useStore } from "@/lib/store";
+import { fromCents } from "@/lib/finance";
+import { REPORT_FORMULAS, unitIndicators } from "@/lib/reports";
 import { saleTotal } from "@/lib/totals";
 import type { Sale, SaleItem } from "@/lib/types";
 import { PageHeader, Pending } from "@/components/bits";
@@ -32,6 +34,7 @@ export function HomePage() {
       row.item.updatedOn.startsWith(month) &&
       (row.item.stage === "conferencia" || row.item.stage === "envio" || row.item.stage === "entregue"),
   );
+  const units = unitIndicators(state, own ? viewer?.id : undefined);
   const late = rows.filter((row) => {
     if (row.item.stage === "entregue") return false;
     if (isAlbum(row.item.kind) && albumPace(row.sale.createdOn, today) === "atrasado") return true;
@@ -75,6 +78,61 @@ export function HomePage() {
         {" · "}
         {soldItems.length} {soldItems.length === 1 ? "item" : "itens"}
       </p>
+
+      <section className="space-y-3">
+        <div className="flex flex-wrap items-end justify-between gap-2">
+          <h2 className="text-sm font-medium">Unidades</h2>
+          <Link href="/relatorios" className="text-sm underline">
+            Abrir relatório
+          </Link>
+        </div>
+        <div className="space-y-1 text-sm text-muted-foreground">
+          <p>{REPORT_FORMULAS.graduates}</p>
+          <p>{REPORT_FORMULAS.contracts}</p>
+          <p>{REPORT_FORMULAS.cancelled}</p>
+          <p>{REPORT_FORMULAS.albums}</p>
+          {viewer?.role !== "operador" ? <p>{REPORT_FORMULAS.open}</p> : null}
+          <p>{REPORT_FORMULAS.tickets}</p>
+        </div>
+        {units.length === 0 ? (
+          <p className="rounded-xl bg-card px-4 py-6 text-sm text-muted-foreground ring-1 ring-foreground/10">Nenhuma unidade.</p>
+        ) : (
+          <ul className="space-y-3">
+            {units.map((row) => (
+              <li key={row.unit.id} className="rounded-xl bg-card p-4 ring-1 ring-foreground/10">
+                <Link href="/relatorios" className="font-medium underline">
+                  {row.label}
+                </Link>
+                <p className="mt-1 text-sm text-muted-foreground">
+                  Formandos {row.graduates} · contratos {row.contracts} · cancelados {row.cancelled} · álbuns vendidos {row.albums}
+                  {viewer?.role !== "operador" ? ` · em aberto ${formatMoney(fromCents(row.openCents))}` : ""}
+                  {` · protocolos ${row.tickets}`}
+                </p>
+                <p className="mt-2 flex flex-wrap gap-3 text-sm">
+                  {viewer?.role !== "operador" ? (
+                    <Link href="/unidades" className="underline">
+                      Ver unidade
+                    </Link>
+                  ) : null}
+                  {viewer?.role !== "operador" ? (
+                    <Link href="/vendas" className="underline">
+                      Ver contratos
+                    </Link>
+                  ) : null}
+                  {viewer?.role !== "operador" ? (
+                    <Link href="/financeiro" className="underline">
+                      Ver financeiro
+                    </Link>
+                  ) : null}
+                  <Link href="/sac" className="underline">
+                    Ver protocolos
+                  </Link>
+                </p>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
 
       <section className="grid gap-6 lg:grid-cols-2">
         <div>
