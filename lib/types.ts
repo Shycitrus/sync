@@ -100,8 +100,15 @@ export type Account = {
   email: string;
 };
 
+export type Unit = {
+  id: string;
+  school: string;
+  ceremonyOn: string;
+};
+
 export type Graduate = {
   id: string;
+  contractNumber?: string;
   name: string;
   phone: string;
   email: string;
@@ -176,6 +183,7 @@ export type State = {
   prices: PriceBook;
   clauses: string[];
   groups: ProductionGroup[];
+  units?: Unit[];
 };
 
 export type Result<T extends object = Record<string, never>> =

@@ -16,5 +16,6 @@ export function createSeed(today: string): State {
     prices: emptyPriceBook(),
     clauses: defaultClauses(),
     groups: [],
+    units: [],
   };
 }

@@ -671,5 +671,6 @@ export function useStore() {
       run((state) => createProductionGroup(state, { actorId: load().viewerId ?? "", name, month, itemIds })),
     setTags: (input: { saleId?: string; itemId?: string; montageId?: string; tags: string[] }) =>
       run((state) => setProductionTags(state, { actorId: load().viewerId ?? "", ...input })),
+    refreshOperation: () => pullOperation(),
   };
 }

@@ -11,6 +11,7 @@ import {
   MenuIcon,
   PenLineIcon,
   RotateCcwIcon,
+  SchoolIcon,
   ScrollTextIcon,
   SearchIcon,
   TagsIcon,
@@ -54,6 +55,7 @@ const NAV: NavItem[] = [
       { href: "/", label: "Painel", icon: LayoutDashboardIcon },
   { href: "/vender", label: "Vender", icon: PenLineIcon },
   { href: "/vendas", label: "Contratos", icon: FileTextIcon, badge: "venda" },
+  { href: "/unidades", label: "Unidades", icon: SchoolIcon },
   { href: "/producao", label: "Produção", icon: WorkflowIcon, badge: "fila" },
   { href: "/montagens", label: "Montagens", icon: LayersIcon },
 ];
@@ -73,6 +75,7 @@ function navFor(role: Role): NavItem[] {
     return [
       { href: "/vender", label: "Vender", icon: PenLineIcon },
       { href: "/vendas", label: "Contratos", icon: FileTextIcon, badge: "venda" },
+      { href: "/unidades", label: "Unidades", icon: SchoolIcon },
       { href: "/", label: "Painel", icon: LayoutDashboardIcon },
       { href: "/montagens", label: "Montagens", icon: LayersIcon },
       { href: "/equipe", label: "Equipe", icon: UserRoundIcon },

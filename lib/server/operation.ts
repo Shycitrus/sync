@@ -46,6 +46,9 @@ export async function readOperation(): Promise<State | null> {
   const visits = (await sql<{ payload: string }>("select payload from visits")).map((row) => parse<Visit>(row.payload, null as unknown as Visit)).filter(Boolean);
   const montages = (await sql<{ payload: string }>("select payload from montages")).map((row) => parse<Montage>(row.payload, null as unknown as Montage)).filter(Boolean);
   const groups = (await sql<{ payload: string }>("select payload from production_groups")).map((row) => parse<ProductionGroup>(row.payload, null as unknown as ProductionGroup)).filter(Boolean);
+  const units = (await sql<{ id: string; school: string; ceremony_on: string; pending: boolean }>(
+    "select id, school, ceremony_on, pending from units where pending = false",
+  )).map((row) => ({ id: row.id, school: row.school, ceremonyOn: row.ceremony_on }));
   const seed = createSeed("");
   return {
     seq: meta[0].seq,
@@ -59,6 +62,7 @@ export async function readOperation(): Promise<State | null> {
     visits,
     montages,
     groups,
+    units,
   };
 }
 
@@ -71,7 +75,7 @@ export function visibleOperation(state: State, session: SessionUser): State {
     ...state,
     sales,
     visits,
-    graduates: state.graduates.filter((graduate) => graduateIds.has(graduate.id)),
+    graduates: state.graduates.filter((graduate) => graduateIds.has(graduate.id) || Boolean(graduate.contractNumber)),
   };
 }
 
@@ -93,6 +97,10 @@ export async function writeOperation(incoming: State, session: SessionUser): Pro
     await query("delete from units");
     const units = new Map<string, { id: string; school: string; ceremonyOn: string; pending: boolean }>();
     units.set("pending", { id: "pending", school: "", ceremonyOn: "", pending: true });
+    for (const unit of next.units ?? []) {
+      if (!unit.school.trim() || !unit.ceremonyOn.trim()) continue;
+      units.set(unit.id, { id: unit.id, school: unit.school, ceremonyOn: unit.ceremonyOn, pending: false });
+    }
     for (const graduate of next.graduates) {
       const unit = unitIdFor(graduate);
       units.set(unit.id, unit);
@@ -154,9 +162,10 @@ function mergeOperation(current: State, incoming: State, session: SessionUser, r
       ...incoming,
       groups: incoming.groups ?? [],
       sales: incoming.sales,
-      graduates: incoming.graduates,
       visits: incoming.visits,
       montages: incoming.montages,
+      graduates: mergeById(current.graduates, incoming.graduates),
+      units: mergeById(current.units ?? [], incoming.units ?? []),
     };
   }
   if (session.role === "vendedor") {
@@ -179,6 +188,7 @@ function mergeOperation(current: State, incoming: State, session: SessionUser, r
       visits: [...keptVisits, ...ownVisits],
       graduates,
       montages: incoming.montages,
+      units: mergeById(current.units ?? [], incoming.units ?? []),
     };
   }
   const sales = current.sales.map((sale) => {
@@ -190,8 +200,15 @@ function mergeOperation(current: State, incoming: State, session: SessionUser, r
     sales,
     montages: incoming.montages,
     groups: incoming.groups ?? current.groups,
+    units: current.units ?? [],
     sellers: mergeSellers(current.sellers, incoming.sellers, session),
   };
+}
+
+function mergeById<T extends { id: string }>(current: T[], incoming: T[]): T[] {
+  const map = new Map(current.map((entry) => [entry.id, entry]));
+  for (const entry of incoming) map.set(entry.id, entry);
+  return [...map.values()];
 }
 
 function mergeSellers(current: Seller[], incoming: Seller[], session: SessionUser): Seller[] {

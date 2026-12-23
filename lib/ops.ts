@@ -200,9 +200,10 @@ export function placeSale(
   const gross = items.reduce((sum, item) => sum + item.qty * item.unitPrice, 0) + digitalPrice;
   if (discount > gross) return fail(state, "O desconto não pode passar do valor dos itens.");
 
-  const numbered = { ...current, saleSeq: current.saleSeq + 1 };
+  const reserved = graduate.contractNumber?.trim() ?? "";
+  const numbered = reserved ? current : { ...current, saleSeq: current.saleSeq + 1 };
   const saleIdTaken = takeId(numbered, "s");
-  const number = `CT-${current.saleSeq}`;
+  const number = reserved || `CT-${current.saleSeq}`;
   const sale: Sale = {
     id: saleIdTaken.id,
     number,
